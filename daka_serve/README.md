@@ -16,6 +16,7 @@
 - 照片云端只保存 `local-photo://...` 引用，图片内容留在当前设备的 IndexedDB。
 - 登录账号可以绑定验证邮箱，并通过一次性验证码重置密码。
 - 本地与云端项目可以双向同步；同 ID 支持“覆盖”或“新增 ID”，覆盖前会二次确认。
+- 待办通过 MCP（Streamable HTTP）向 AI 开放；当前只暴露待办的查询、创建、修改、完成和删除能力。
 
 记录按用户隔离；业务状态、存储键和值均加密，账号标识加密，密码只保存 PBKDF2 哈希，会话令牌只保存 SHA-256 哈希。
 
@@ -57,12 +58,41 @@ npm run test:all
 - `GET|POST /api/water/...`
 - `POST /api/realtime/ticket`
 - `WS /ws/realtime?ticket=...`
+- `POST /mcp`：MCP Streamable HTTP，只包含待办工具
 - `POST /api/auth/email/request`
 - `POST /api/auth/email/verify`
 - `POST /api/auth/password/forgot`
 - `POST /api/auth/password/reset`
 
 除注册和登录外，均要求 `Authorization: Bearer <token>`。
+
+## 待办 MCP
+
+连接地址为 `https://<daka-serve-host>/mcp`，请求头使用当前登录会话：
+
+```json
+{
+  "mcpServers": {
+    "daka-todo": {
+      "url": "https://<daka-serve-host>/mcp",
+      "headers": {
+        "Authorization": "Bearer <token>"
+      }
+    }
+  }
+}
+```
+
+不要把真实 token 提交到仓库或发送到聊天中。MCP 只对云端存储生效，工具包括：
+
+- `list_todo_lists`：列出项目和清单。
+- `list_todos`：按项目、清单、状态、优先级、标签和日期筛选任务。
+- `create_todo`：创建任务，支持截止时间、重复规则、标签和子任务。
+- `update_todo`：调整任务内容、清单、优先级、状态、日期、重复规则和标签。
+- `complete_todo`：完成或重新打开任务；重复任务会自动生成下一次。
+- `delete_todo`：删除指定任务。
+
+工具调用会通过现有 WebSocket 发送 `todo.changed` 事件，已打开的工作台会重新读取云端待办。
 
 ## 数据与密钥
 

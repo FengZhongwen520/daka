@@ -99,6 +99,13 @@ location /api/storage {
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 }
+
+location = /mcp {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_buffering off;
+}
 ```
 
 Java 服务生产启动前必须设置 `DAKA_ENCRYPTION_KEY` 和

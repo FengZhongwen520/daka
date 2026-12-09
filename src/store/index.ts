@@ -4,6 +4,8 @@ import { getItem, setItem } from '../storage'
 const now = new Date()
 
 export const selectedProjectId = ref<number | null>(null)
+export type AppPage = 'workspace' | 'todo' | 'settings'
+export const activePage = ref<AppPage>('workspace')
 // Restore last project on module load
 const lastId = getItem('last-project')
 if (lastId) selectedProjectId.value = parseInt(lastId) || null
@@ -125,6 +127,18 @@ systemThemeQuery.addEventListener('change', () => {
 export function selectProject(id: number) {
   selectedProjectId.value = id
   setItem('last-project', String(id))
+}
+
+export function openTodoPage() {
+  activePage.value = 'todo'
+}
+
+export function openSettingsPage() {
+  activePage.value = 'settings'
+}
+
+export function openWorkspace() {
+  activePage.value = 'workspace'
 }
 
 export function navigateMonth(delta: number) {

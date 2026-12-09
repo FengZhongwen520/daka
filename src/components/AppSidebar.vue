@@ -1,85 +1,89 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, inject, watch, type Ref } from 'vue'
+import { computed, inject, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import {
-  selectedProjectId,
+  activePage,
+  openSettingsPage,
+  openTodoPage,
+  openWorkspace,
   selectProject,
+  selectedProjectId,
   weatherWallpaper,
-  customWallpaper,
-  themeMode,
-  snapToGrid,
-  showLayoutGrid,
-  glassOpacity,
-  requestLayoutArrangement,
-  type ThemeMode,
 } from '../store'
-import { clearAllData, getProjects, deleteProject, updateProject } from '../db'
+import { deleteProject, getProjects, updateProject } from '../db'
 import { handleExport, handleImport } from '../utils/io'
-import { refreshWeather, weatherError } from '../utils/weather'
+import { refreshWeather } from '../utils/weather'
 import type { Project } from '../types'
 import SidebarIcon from './common/SidebarIcon.vue'
 import { askConfirm, notify } from '../utils/feedback'
-import EmailBindingDialog from './EmailBindingDialog.vue'
-import PasswordResetDialog from './PasswordResetDialog.vue'
-import ProjectSyncDialog from './ProjectSyncDialog.vue'
-import { getItem } from '../storage'
-import {
-  cloudUser,
-  loginCloud,
-  logoutCloud,
-  registerCloud,
-  storageBusy,
-  storageError,
-  storageMode,
-  switchStorageMode,
-} from '../storage'
+import { getItem, storageMode } from '../storage'
 
 const openAddModal = inject<() => void>('openAddModal')!
 const showModal = inject<Ref<boolean>>('showModal')!
-const openWelcomeGuide = inject<() => void>('openWelcomeGuide')!
 const MAX_PROJECTS = 3
-
 const projects = ref<Project[]>([])
 const fileInput = ref<HTMLInputElement>()
 const collapsed = ref(true)
 const activeModule = ref('')
-const authMode = ref<'login' | 'register'>('login')
-const cloudLoginId = ref('')
-const cloudPassword = ref('')
-const authError = ref('')
-const showEmailBinding = ref(false)
-const showPasswordReset = ref(false)
-const showProjectSync = ref(false)
 let weatherTimer: ReturnType<typeof setInterval> | null = null
 let wasNarrowViewport = false
 
-const currentProject = computed(() => projects.value.find(p => p.id === selectedProjectId.value))
-const themeOptions: Array<{
-  value: ThemeMode
-  label: string
-  icon: 'sun' | 'moon' | 'system'
-}> = [
-  { value: 'light', label: '浅色', icon: 'sun' },
-  { value: 'dark', label: '深色', icon: 'moon' },
-  { value: 'system', label: '跟随系统', icon: 'system' },
-]
-const themeLabel = computed(() => themeOptions.find(option => option.value === themeMode.value)?.label || '跟随系统')
+const currentProject = computed(() => projects.value.find(project => project.id === selectedProjectId.value))
 
 async function loadProjects() {
   projects.value = await getProjects()
-  // Auto-expand sidebar if no projects
   if (projects.value.length === 0) collapsed.value = false
-  // Restore last-used project, or fallback to first
   const saved = getItem('last-project')
   const lastId = saved ? parseInt(saved) : 0
-  if (lastId && projects.value.some(p => p.id === lastId)) {
+  if (lastId && projects.value.some(project => project.id === lastId)) {
     selectProject(lastId)
   } else if (!selectedProjectId.value && projects.value.length > 0) {
     selectProject(projects.value[0].id!)
   }
 }
 
-async function onDelete(id: number, e: Event) {
-  e.stopPropagation()
+function toggleModule(name: string) {
+  activeModule.value = activeModule.value === name ? '' : name
+}
+
+function closeOnMobile() {
+  if (window.innerWidth <= 900) collapsed.value = true
+}
+
+function navigateToProject(id: number) {
+  selectProject(id)
+  activeModule.value = ''
+  openWorkspace()
+  closeOnMobile()
+}
+
+function openTodoNavigation() {
+  openTodoPage()
+  activeModule.value = ''
+  closeOnMobile()
+}
+
+function openSettingsNavigation() {
+  openSettingsPage()
+  activeModule.value = ''
+  closeOnMobile()
+}
+
+function returnToWorkspace() {
+  openWorkspace()
+  activeModule.value = ''
+  closeOnMobile()
+}
+
+function onAddClick() {
+  if (projects.value.length >= MAX_PROJECTS) {
+    notify(`最多只能创建 ${MAX_PROJECTS} 个项目`, 'warning')
+    return
+  }
+  openAddModal()
+}
+
+async function onDelete(id: number, event: Event) {
+  event.stopPropagation()
   const confirmed = await askConfirm(
     '确定删除？相关打卡数据也会清除。',
     '删除项目',
@@ -92,135 +96,29 @@ async function onDelete(id: number, e: Event) {
   if (!selectedProjectId.value && projects.value.length > 0) selectProject(projects.value[0].id!)
 }
 
-function onAddClick() {
-  if (projects.value.length >= MAX_PROJECTS) {
-    notify(`最多只能创建 ${MAX_PROJECTS} 个项目`, 'warning')
-    return
-  }
-  openAddModal()
+function editProjectName(project: Project) {
+  const name = prompt('输入新名称：', project.name)
+  if (!name?.trim()) return
+  updateProject(project.id!, { name: name.trim() })
+  void loadProjects()
 }
 
-function showWelcomeGuide() {
-  activeModule.value = ''
-  openWelcomeGuide()
+function onImportClick() {
+  fileInput.value?.click()
 }
 
-async function onClearData() {
-  try {
-    const confirmed = await askConfirm(
-      `⚠️ 将清除当前“${storageMode.value === 'cloud' ? '云端' : '本地'}”存储中的全部数据，且不可恢复！确定继续？`,
-      '危险操作',
-      { confirmText: '我已知晓，确定清除', danger: true },
-    )
-    if (!confirmed) return
-    await clearAllData()
-    notify(`${storageMode.value === 'cloud' ? '云端' : '本地'}数据已清除`, 'success')
-    location.reload()
-  } catch { /* cancelled */ }
-}
-
-async function submitCloudAuth() {
-  authError.value = ''
-  const loginId = cloudLoginId.value.trim()
-  if (!loginId || !cloudPassword.value) {
-    authError.value = '请输入账号和密码'
-    return
-  }
-  try {
-    if (authMode.value === 'register') {
-      await registerCloud(loginId, cloudPassword.value)
-    } else {
-      await loginCloud(loginId, cloudPassword.value)
-    }
-    location.reload()
-  } catch (reason) {
-    authError.value = reason instanceof Error ? reason.message : '登录失败'
-  }
-}
-
-async function applyStorageMode(mode: 'local' | 'cloud') {
-  authError.value = ''
-  try {
-    await switchStorageMode(mode)
-    location.reload()
-  } catch (reason) {
-    authError.value = reason instanceof Error ? reason.message : '切换存储模式失败'
-  }
-}
-
-async function onCloudLogout() {
-  try {
-    await logoutCloud()
-    location.reload()
-  } catch (reason) {
-    authError.value = reason instanceof Error ? reason.message : '退出登录失败'
-  }
-}
-
-function onProjectSyncCompleted() {
-  location.reload()
-}
-
-const wallpaperInput = ref<HTMLInputElement>()
-
-async function toggleWeatherWallpaper() {
-  if (weatherWallpaper.value) {
-    weatherWallpaper.value = false
-    return
-  }
-
-  const ready = await refreshWeather()
-  if (!ready) {
-    notify(weatherError.value || '天气服务暂时不可用', 'warning')
-    return
-  }
-  weatherWallpaper.value = true
-}
-
-function triggerWallpaper() {
-  if (weatherWallpaper.value) {
-    notify('请先关闭天气壁纸开关', 'warning')
-    return
-  }
-  wallpaperInput.value?.click()
-}
-
-async function onWallpaperChange(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
+async function onFileChange(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
-  const reader = new FileReader()
-  reader.onload = () => {
-    customWallpaper.value = reader.result as string
-    activeModule.value = ''
-    notify('壁纸已更新', 'success')
+  try {
+    await handleImport(file)
+    await loadProjects()
+    if (projects.value.length > 0) selectProject(projects.value[0].id!)
+    notify('导入成功', 'success')
+  } catch (reason) {
+    notify(reason instanceof Error ? reason.message : '导入失败', 'error')
   }
-  reader.readAsDataURL(file)
-  if (wallpaperInput.value) wallpaperInput.value.value = ''
-}
-
-function toggleModule(name: string) {
-  activeModule.value = activeModule.value === name ? '' : name
-}
-
-function selectTheme(mode: ThemeMode) {
-  themeMode.value = mode
-}
-
-function onDocClick(e: MouseEvent) {
-  const target = e.target as HTMLElement
-  if (!target.closest('.menu-item-wrap') && !target.closest('.sidebar-bubble')) {
-    activeModule.value = ''
-  }
-}
-
-function onImportClick() { fileInput.value?.click() }
-
-function editProjectName(p: Project) {
-  const name = prompt('输入新名称：', p.name)
-  if (name && name.trim()) {
-    updateProject(p.id!, { name: name.trim() })
-    loadProjects()
-  }
+  if (fileInput.value) fileInput.value.value = ''
 }
 
 function projectAvatarStyle(project: Project) {
@@ -231,32 +129,28 @@ function projectAvatarStyle(project: Project) {
   }
 }
 
-async function onFileChange(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  try {
-    await handleImport(file)
-    await loadProjects()
-    if (projects.value.length > 0) selectProject(projects.value[0].id!)
-    notify('导入成功', 'success')
-  } catch (err: any) {
-    notify(err.message || '导入失败', 'error')
+function onDocClick(event: MouseEvent) {
+  const target = event.target as HTMLElement
+  if (!target.closest('.menu-item-wrap') && !target.closest('.sidebar-bubble')) {
+    activeModule.value = ''
   }
-  if (fileInput.value) fileInput.value.value = ''
+}
+
+function onViewportResize() {
+  const narrow = window.innerWidth <= 900
+  if (narrow && !wasNarrowViewport) collapsed.value = true
+  wasNarrowViewport = narrow
 }
 
 onMounted(() => {
-  loadProjects()
+  void loadProjects()
   if (weatherWallpaper.value) {
-    const refreshInBackground = () => refreshWeather()
+    const refresh = () => refreshWeather()
     const requestIdle = (window as Window & {
       requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
     }).requestIdleCallback
-    if (requestIdle) {
-      requestIdle(refreshInBackground, { timeout: 1800 })
-    } else {
-      window.setTimeout(refreshInBackground, 600)
-    }
+    if (requestIdle) requestIdle(refresh, { timeout: 1800 })
+    else window.setTimeout(refresh, 600)
   }
   weatherTimer = setInterval(() => {
     if (weatherWallpaper.value) refreshWeather(true)
@@ -272,12 +166,6 @@ onUnmounted(() => {
   window.removeEventListener('resize', onViewportResize)
 })
 
-function onViewportResize() {
-  const isNarrowViewport = window.innerWidth <= 900
-  if (isNarrowViewport && !wasNarrowViewport) collapsed.value = true
-  wasNarrowViewport = isNarrowViewport
-}
-
 watch(showModal, async (visible) => {
   if (!visible) await loadProjects()
 })
@@ -285,7 +173,6 @@ watch(showModal, async (visible) => {
 
 <template>
   <aside class="app-sidebar" :class="{ collapsed }">
-    <!-- Brand -->
     <div class="sidebar-brand" aria-label="页巢">
       <span class="brand-mark" aria-hidden="true">
         <img src="/yechao-icon.png" alt="" />
@@ -296,524 +183,148 @@ watch(showModal, async (visible) => {
       </span>
     </div>
 
-    <!-- Sidebar menu (3 items) -->
     <div v-show="!collapsed" class="sidebar-menu">
-      <!-- Current project indicator -->
-      <div class="sidebar-current-project" v-if="currentProject">
-        <span class="project-avatar" :style="projectAvatarStyle(currentProject)">
-          {{ currentProject.name.charAt(0).toUpperCase() }}
-        </span>
-        <span class="project-name">{{ currentProject.name }}</span>
-      </div>
-
-      <!-- Projects -->
-      <div class="menu-item-wrap">
-        <div class="sidebar-menu-item" :class="{ active: activeModule === 'projects' }" @click="toggleModule('projects')">
-          <span class="menu-icon"><SidebarIcon name="projects" /></span>
-          <span class="menu-label">项目</span>
-        </div>
-        <div v-if="activeModule === 'projects'" class="sidebar-bubble">
-          <div class="bubble-project-list">
-            <div
-              v-for="p in projects"
-              :key="p.id"
-              class="bubble-project-item"
-              :class="{ active: selectedProjectId === p.id }"
-            >
-              <span
-                class="project-avatar small"
-                :style="projectAvatarStyle(p)"
-                @click="selectProject(p.id!); activeModule = ''"
-              >{{ p.name.charAt(0).toUpperCase() }}</span>
-              <span @click="selectProject(p.id!); activeModule = ''">{{ p.name }}</span>
-              <button class="bubble-project-edit" @click.stop="editProjectName(p)" title="重命名">✎</button>
-              <button class="bubble-project-del" @click.stop="onDelete(p.id!, $event)" title="删除">✕</button>
-            </div>
-            <div v-if="projects.length === 0" class="bubble-empty">暂无项目</div>
-          </div>
-          <button type="button" class="ui-button ui-button-small btn-block" @click="onAddClick" :disabled="projects.length >= MAX_PROJECTS">
-            {{ projects.length >= MAX_PROJECTS ? '项目已满' : `+ 新增 (${projects.length}/${MAX_PROJECTS})` }}
-          </button>
-          <div class="bubble-row">
-            <button class="sidebar-text-btn" @click="handleExport">↥ 导出</button>
-            <button class="sidebar-text-btn" @click="onImportClick">↧ 导入</button>
-          </div>
-          <input ref="fileInput" type="file" accept=".json" style="display:none" @change="onFileChange" />
-        </div>
-      </div>
-
-      <!-- Storage mode -->
-      <div class="menu-item-wrap">
-        <div class="sidebar-menu-item" :class="{ active: activeModule === 'storage' }" @click="toggleModule('storage')">
-          <span class="menu-icon"><SidebarIcon name="storage" /></span>
-          <span class="menu-label">存储&用户</span>
-          <span class="theme-current">{{ storageMode === 'cloud' ? '云端' : '本地' }}</span>
-        </div>
-        <div v-if="activeModule === 'storage'" class="sidebar-bubble storage-bubble">
-          <div class="storage-mode-row">
-            <div>
-              <strong>{{ storageMode === 'cloud' ? '云端存储' : '本地存储' }}</strong>
-              <small>{{ storageMode === 'cloud' ? '登录账号 · 服务端加密' : '仅当前浏览器' }}</small>
-            </div>
-            <span class="storage-mode-dot" :class="storageMode" />
-          </div>
-
-          <template v-if="cloudUser">
-            <div class="storage-account-card">
-              <div class="storage-account-row">
-                <span>账号</span>
-                <strong :title="cloudUser.loginId">{{ cloudUser.loginId }}</strong>
-              </div>
-              <div class="storage-account-row">
-                <span>邮箱</span>
-                <strong :class="{ 'is-empty': !cloudUser.email }" :title="cloudUser.email || '未绑定'">
-                  {{ cloudUser.email || '未绑定' }}
-                </strong>
-              </div>
-            </div>
-            <div class="storage-account-actions">
-              <button
-                type="button"
-                class="storage-account-action"
-                :title="cloudUser.email ? '更换绑定邮箱' : '绑定邮箱'"
-                @click="showEmailBinding = true"
-              >
-                {{ cloudUser.email ? '更换邮箱' : '绑定邮箱' }}
-              </button>
-              <button
-                type="button"
-                class="storage-account-action"
-                @click="showProjectSync = true"
-              >
-                项目同步
-              </button>
-            </div>
-            <div class="storage-actions">
-              <button
-                type="button"
-                class="ui-button ui-button-small"
-                :class="{ 'ui-button-primary': storageMode === 'local' }"
-                :disabled="storageBusy || storageMode === 'local'"
-                @click="applyStorageMode('local')"
-              >本地</button>
-              <button
-                type="button"
-                class="ui-button ui-button-small"
-                :class="{ 'ui-button-primary': storageMode === 'cloud' }"
-                :disabled="storageBusy || storageMode === 'cloud'"
-                @click="applyStorageMode('cloud')"
-              >云端</button>
-            </div>
-            <p class="storage-note">两种存储完全隔离，切换不会自动迁移或合并数据。</p>
-            <button type="button" class="sidebar-text-btn" :disabled="storageBusy" @click="onCloudLogout">退出登录</button>
-          </template>
-
-          <template v-else>
-            <p class="storage-note">登录后才会解锁云端模式。云端数据在服务端加密保存。</p>
-            <form class="storage-auth-form" @submit.prevent="submitCloudAuth">
-              <input
-                v-model="cloudLoginId"
-                class="ui-input"
-                type="text"
-                autocomplete="username"
-                maxlength="64"
-                placeholder="账号"
-              />
-              <input
-                v-model="cloudPassword"
-                class="ui-input"
-                type="password"
-                :autocomplete="authMode === 'register' ? 'new-password' : 'current-password'"
-                minlength="8"
-                maxlength="128"
-                placeholder="密码（至少 8 位）"
-              />
-              <button type="submit" class="ui-button ui-button-small ui-button-primary btn-block" :disabled="storageBusy">
-                {{ storageBusy ? '处理中…' : authMode === 'register' ? '注册并启用云端' : '登录云端' }}
-              </button>
-            </form>
-            <div class="storage-auth-links" :class="{ 'is-single': authMode !== 'login' }">
-              <button
-                type="button"
-                class="storage-link-btn"
-                @click="authMode = authMode === 'login' ? 'register' : 'login'; authError = ''"
-              >
-                {{ authMode === 'login' ? '没有账号？注册' : '已有账号？登录' }}
-              </button>
-              <button
-                v-if="authMode === 'login'"
-                type="button"
-                class="storage-link-btn"
-                @click="showPasswordReset = true"
-              >
-                忘记密码
-              </button>
-            </div>
-          </template>
-
-          <p v-if="authError || storageError" class="storage-error">{{ authError || storageError }}</p>
-        </div>
-      </div>
-
-      <!-- Personalization -->
-      <div class="menu-item-wrap">
+      <div class="sidebar-section-label">当前项目</div>
+      <div class="sidebar-project-group">
         <button
+          v-if="currentProject"
           type="button"
-          class="sidebar-menu-item"
-          :class="{ active: activeModule === 'personalize' }"
-          :aria-expanded="activeModule === 'personalize'"
-          aria-haspopup="dialog"
-          @click="toggleModule('personalize')"
+          class="sidebar-current-project"
+          title="返回工作台"
+          @click="returnToWorkspace"
         >
-          <span class="menu-icon"><SidebarIcon name="layout" /></span>
-          <span class="menu-label">个性化</span>
-          <span class="theme-current">{{ themeLabel }}</span>
+          <span class="project-avatar" :style="projectAvatarStyle(currentProject)">
+            {{ currentProject.name.charAt(0).toUpperCase() }}
+          </span>
+          <span class="project-name">{{ currentProject.name }}</span>
+          <span class="current-project-arrow" aria-hidden="true">↗</span>
         </button>
-        <div
-          v-if="activeModule === 'personalize'"
-          class="sidebar-bubble personalize-bubble"
-          role="dialog"
-          aria-label="个性化设置"
-          @keydown.escape="activeModule = ''"
-        >
-          <div class="personalize-intro">
-            <strong>外观与布局</strong>
-            <small>让工作台适合今天的状态。</small>
-          </div>
 
-          <section class="personalize-section">
-            <div class="personalize-section-title">壁纸</div>
-            <div class="personalize-row">
-              <span>
-                <strong>天气壁纸</strong>
-                <small>随深圳天气变化</small>
-              </span>
-              <button
-                type="button"
-                class="ui-switch"
-                role="switch"
-                :aria-checked="weatherWallpaper"
-                aria-label="天气壁纸"
-                @click="toggleWeatherWallpaper"
-              />
+        <div class="menu-item-wrap project-switch-wrap">
+          <button
+            type="button"
+            class="sidebar-menu-item project-switch-button"
+            :class="{ active: activeModule === 'projects' }"
+            @click="openWorkspace(); toggleModule('projects')"
+          >
+            <span class="menu-icon"><SidebarIcon name="projects" /></span>
+            <span class="menu-label">项目</span>
+            <span class="project-switch-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div v-if="activeModule === 'projects'" class="sidebar-bubble projects-bubble">
+            <div class="project-bubble-head">
+              <strong>项目</strong>
+              <span>{{ projects.length }} / {{ MAX_PROJECTS }}</span>
             </div>
-            <div class="personalize-row">
-              <span>
-                <strong>自定义壁纸</strong>
-                <small>使用自己的图片</small>
-              </span>
-              <button type="button" class="ui-button ui-button-small" @click="triggerWallpaper">上传图片</button>
+            <div class="project-list">
+              <div
+                v-for="project in projects"
+                :key="project.id"
+                class="project-row"
+                :class="{ active: selectedProjectId === project.id }"
+              >
+                <button
+                  type="button"
+                  class="project-main"
+                  @click="navigateToProject(project.id!)"
+                >
+                  <span class="project-avatar small" :style="projectAvatarStyle(project)">
+                    {{ project.name.charAt(0).toUpperCase() }}
+                  </span>
+                  <span class="project-name-text">{{ project.name }}</span>
+                  <span v-if="selectedProjectId === project.id" class="project-current-mark" aria-label="当前项目">✓</span>
+                </button>
+                <div class="project-actions">
+                  <button type="button" class="project-icon-action" title="重命名项目" aria-label="重命名项目" @click.stop="editProjectName(project)">✎</button>
+                  <button type="button" class="project-icon-action delete" title="删除项目" aria-label="删除项目" @click.stop="onDelete(project.id!, $event)">✕</button>
+                </div>
+              </div>
+              <div v-if="projects.length === 0" class="bubble-empty">暂无项目</div>
             </div>
-            <input ref="wallpaperInput" type="file" accept="image/*" style="display:none" @change="onWallpaperChange" />
-            <button v-if="customWallpaper" type="button" class="personalize-reset" @click="customWallpaper = ''">
-              清除自定义壁纸
-            </button>
-          </section>
-
-          <section class="personalize-section">
-            <div class="personalize-section-title">布局</div>
             <button
               type="button"
-              class="ui-button ui-button-small btn-block"
-              @click="requestLayoutArrangement(); activeModule = ''"
+              class="sidebar-button"
+              :disabled="projects.length >= MAX_PROJECTS"
+              @click="onAddClick"
             >
-              自动整理当前项目
+              {{ projects.length >= MAX_PROJECTS ? '项目已满' : `新增项目 (${projects.length}/${MAX_PROJECTS})` }}
             </button>
-            <div class="personalize-row">
-              <span>
-                <strong>网格吸附</strong>
-                <small>移动时对齐 8px 网格</small>
-              </span>
-              <button
-                type="button"
-                class="ui-switch"
-                role="switch"
-                :aria-checked="snapToGrid"
-                aria-label="吸附网格"
-                @click="snapToGrid = !snapToGrid"
-              />
+            <div class="bubble-actions">
+              <button type="button" @click="handleExport">导出</button>
+              <button type="button" @click="onImportClick">导入</button>
             </div>
-            <div class="personalize-row">
-              <span>
-                <strong>显示网格</strong>
-                <small>辅助摆放组件</small>
-              </span>
-              <button
-                type="button"
-                class="ui-switch"
-                role="switch"
-                :aria-checked="showLayoutGrid"
-                aria-label="显示布局网格"
-                @click="showLayoutGrid = !showLayoutGrid"
-              />
-            </div>
-            <label class="glass-opacity-control">
-              <span>
-                <span>玻璃不透明度</span>
-                <strong>{{ Math.round(glassOpacity * 100) }}%</strong>
-              </span>
-              <input
-                v-model.number="glassOpacity"
-                type="range"
-                min="0.24"
-                max="0.8"
-                step="0.02"
-                aria-label="玻璃不透明度"
-              />
-            </label>
-          </section>
-
-          <section class="personalize-section">
-            <div class="personalize-section-title">主题</div>
-            <div class="theme-option-grid" role="radiogroup" aria-label="主题模式">
-              <button
-                v-for="option in themeOptions"
-                :key="option.value"
-                type="button"
-                class="theme-option"
-                :class="{ active: themeMode === option.value }"
-                role="radio"
-                :aria-checked="themeMode === option.value"
-                @click="selectTheme(option.value)"
-              >
-                <span class="theme-option-icon"><SidebarIcon :name="option.icon" /></span>
-                <span>{{ option.label }}</span>
-                <span class="theme-option-check" aria-hidden="true">✓</span>
-              </button>
-            </div>
-          </section>
+            <input ref="fileInput" type="file" accept=".json" hidden @change="onFileChange" />
+          </div>
         </div>
       </div>
 
-      <!-- Help -->
-      <div class="menu-item-wrap">
-        <div class="sidebar-menu-item" :class="{ active: activeModule === 'help' }" @click="toggleModule('help')">
-          <span class="menu-icon"><SidebarIcon name="help" /></span>
-          <span class="menu-label">帮助</span>
-        </div>
-        <div v-if="activeModule === 'help'" class="sidebar-bubble help-bubble">
-          <p class="help-kicker">使用指南</p>
-          <p class="help-title">先从四件事开始</p>
-          <p class="help-desc">页巢把搜索、收藏、专注、资讯和个人数据收进同一张桌面。</p>
-          <ol class="help-quick-list">
-            <li>
-              <span>01</span>
-              <div><strong>搭建桌面</strong><small>点右上角 ＋ 添加组件，拖动顶部移动、拖动边缘缩放。</small></div>
-            </li>
-            <li>
-              <span>02</span>
-              <div><strong>调整外观</strong><small>在“个性化”统一设置壁纸、网格、玻璃质感和主题。</small></div>
-            </li>
-            <li>
-              <span>03</span>
-              <div><strong>建立私人信息流</strong><small>资讯雷达可组合专题、媒体源和隐私模式，离开页面自动隐藏。</small></div>
-            </li>
-            <li>
-              <span>04</span>
-              <div><strong>选择数据归属</strong><small>本地留在当前浏览器；云端登录后加密保存，并可绑定邮箱恢复密码。</small></div>
-            </li>
-          </ol>
-          <div class="help-note">日记会在失去焦点或切页时自动进入隐私模式。</div>
-          <button type="button" class="ui-button ui-button-primary ui-button-small btn-block" @click="showWelcomeGuide">
-            打开完整使用指南
+      <div class="sidebar-section-label workspace-label">工作台</div>
+      <div class="sidebar-nav-card">
+        <div class="menu-item-wrap sidebar-page-link">
+          <button
+            type="button"
+            class="sidebar-menu-item"
+            :class="{ active: activePage === 'todo' }"
+            @click="openTodoNavigation"
+          >
+            <span class="menu-icon"><SidebarIcon name="todo" /></span>
+            <span class="menu-label">待办</span>
+            <span class="theme-current">规划</span>
           </button>
         </div>
       </div>
 
-      <!-- Clear -->
-      <div class="menu-item-wrap">
-        <div class="sidebar-menu-item clear-menu-item" :class="{ active: activeModule === 'clear' }" @click="toggleModule('clear')">
-          <span class="menu-icon"><SidebarIcon name="trash" /></span>
-          <span class="menu-label">清除</span>
-        </div>
-        <div v-if="activeModule === 'clear'" class="sidebar-bubble clear-bubble">
-          <p class="clear-title">清理当前项目</p>
-          <p class="clear-copy">只清除当前存储模式下的项目数据。此操作不可恢复，建议先导出备份。</p>
-          <button type="button" class="ui-button ui-button-small btn-block" @click="onClearData">
-            查看清除选项
-          </button>
-        </div>
-      </div>
+      <div class="sidebar-menu-spacer" />
 
+      <div class="sidebar-section-label">系统</div>
+      <div class="sidebar-nav-card settings-nav-card">
+        <button
+          type="button"
+          class="sidebar-menu-item settings-menu-item"
+          :class="{ active: activePage === 'settings' }"
+          @click="openSettingsNavigation"
+        >
+          <span class="menu-icon"><SidebarIcon name="settings" /></span>
+          <span class="menu-label">设置</span>
+          <span class="theme-current">{{ storageMode === 'cloud' ? '云端' : '本地' }}</span>
+        </button>
+      </div>
     </div>
 
-    <!-- Sidebar toggle button -->
-    <button class="sidebar-collapse-btn" @click="collapsed = !collapsed" :title="collapsed ? '展开侧边栏' : '收起侧边栏'">
+    <button
+      type="button"
+      class="sidebar-collapse-btn"
+      :title="collapsed ? '展开侧边栏' : '收起侧边栏'"
+      @click="collapsed = !collapsed"
+    >
       <SidebarIcon :name="collapsed ? 'chevron-right' : 'chevron-left'" />
     </button>
   </aside>
-  <EmailBindingDialog
-    v-model="showEmailBinding"
-    :current-email="cloudUser?.email"
-  />
-  <PasswordResetDialog v-model="showPasswordReset" />
-  <ProjectSyncDialog v-model="showProjectSync" @completed="onProjectSyncCompleted" />
 </template>
 
 <style scoped>
-.storage-bubble {
-  width: 248px;
-}
-.storage-mode-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--color-border);
-}
-.storage-mode-row > div {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.storage-mode-row strong {
-  color: var(--color-ink);
-  font-size: 0.74rem;
-}
-.storage-mode-row small,
-.storage-note {
-  color: var(--color-ink-3);
-  font-size: 0.62rem;
-  line-height: 1.45;
-}
-.storage-mode-dot {
-  width: 9px;
-  height: 9px;
-  flex: 0 0 9px;
-  border-radius: 50%;
-  background: var(--color-ink-3);
-}
-.storage-mode-dot.cloud {
-  background: var(--color-primary);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 14%, transparent);
-}
-.storage-account-card {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  margin-top: 9px;
-  padding: 9px 10px;
-  border: 1px solid color-mix(in srgb, var(--color-border) 82%, transparent);
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--color-ink) 2.5%, transparent);
-}
-.storage-account-row {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: 0.64rem;
-  line-height: 1.35;
-}
-.storage-account-row > span {
-  color: var(--color-ink-3);
-}
-.storage-account-row > strong {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-ink-2);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.storage-account-row > strong.is-empty {
-  color: var(--color-ink-3);
-  font-weight: 500;
-}
-.storage-account-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 7px;
-}
-.storage-account-action {
-  min-height: 29px;
-  padding: 0 8px;
-  border: 1px solid var(--color-border);
-  border-radius: 7px;
-  background: var(--color-surface-soft);
-  color: var(--color-ink-2);
-  cursor: pointer;
-  font: 600 0.67rem/1 var(--font-family);
-  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
-}
-.storage-account-action:hover {
-  border-color: color-mix(in srgb, var(--color-primary) 36%, var(--color-border));
-  background: var(--color-primary-soft);
-  color: var(--color-primary-hover);
-}
-.storage-account-action:focus-visible,
-.storage-link-btn:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
-  outline-offset: 2px;
-}
-.storage-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px;
-}
-.storage-note {
-  margin: 9px 0;
-}
-.storage-auth-form {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-.storage-auth-form .ui-input {
-  height: 30px;
-  font-size: 0.68rem;
-}
-.storage-auth-links {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 9px;
-  padding: 0 2px;
-}
-.storage-auth-links.is-single {
-  justify-content: center;
-}
-.storage-link-btn {
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-ink-3);
-  cursor: pointer;
-  font: 500 0.66rem/1.4 var(--font-family);
-  text-align: center;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 34%, transparent);
-  text-underline-offset: 3px;
-  transition: color 150ms ease, text-decoration-color 150ms ease;
-}
-.storage-link-btn:hover {
-  color: var(--color-primary-hover);
-  text-decoration-color: currentColor;
-}
-.storage-error {
-  margin-top: 8px;
-  color: var(--color-danger);
-  font-size: 0.62rem;
-  line-height: 1.45;
-}
-
 .app-sidebar {
-  width: var(--sidebar-width); background: var(--color-surface-soft);
+  width: var(--sidebar-width);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  position: relative;
+  overflow: visible;
   border-right: 1px solid var(--color-border);
-  display: flex; flex-direction: column; flex-shrink: 0; overflow: visible;
-  transition: width 0.25s ease; position: relative;
+  background: var(--color-surface-soft);
+  transition: width 220ms ease;
 }
-.app-sidebar.collapsed { width: 22px; border-right: none; overflow: visible; }
-
-/* Brand */
+.app-sidebar.collapsed {
+  width: 22px;
+  border-right: 0;
+  background: transparent;
+}
 .sidebar-brand {
-  display: flex; align-items: center; gap: 10px;
-  padding: 14px 12px 13px; flex-shrink: 0;
-  color: var(--color-ink);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px 13px;
+  flex-shrink: 0;
 }
 .app-sidebar.collapsed .sidebar-brand { display: none; }
 .brand-mark {
@@ -823,7 +334,7 @@ watch(showModal, async (visible) => {
   place-items: center;
   flex: 0 0 38px;
 }
-.brand-mark img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.brand-mark img { width: 100%; height: 100%; object-fit: contain; }
 .brand-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .brand-word {
   font-size: 1.18rem;
@@ -836,52 +347,43 @@ watch(showModal, async (visible) => {
   font-size: 0.47rem;
   font-weight: 720;
   letter-spacing: 0.13em;
-  line-height: 1;
 }
-
-.sidebar-collapse-btn {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 18px;
-  height: 54px;
-  border-radius: 9px 0 0 9px;
-  border: 1px solid var(--color-border);
-  border-right: 0;
-  background: color-mix(in srgb, var(--color-surface-soft) 92%, transparent);
-  color: var(--color-ink-3);
-  cursor: pointer;
+.sidebar-menu {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+}
+.sidebar-menu-spacer { flex: 1; }
+.sidebar-project-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 9px;
+  padding: 5px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.035);
+}
+.sidebar-current-project {
+  width: 100%;
   display: flex;
   align-items: center;
-  justify-content: center;
-  transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
-  z-index: 10;
-  box-shadow: none;
-}
-.app-sidebar.collapsed .sidebar-collapse-btn {
-  border-radius: 0 9px 9px 0;
-  border-right: 1px solid var(--color-border);
-  border-left: 0;
-}
-.sidebar-collapse-btn:hover {
-  background: var(--color-surface);
-  color: var(--color-primary);
-  border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-border));
-}
-.sidebar-collapse-btn :deep(.sidebar-icon) {
-  width: 12px;
-  height: 12px;
-}
-
-/* Current project indicator */
-.sidebar-current-project {
-  display: flex; align-items: center; gap: 8px;
-  padding: 12px 12px; margin-bottom: 6px;
+  gap: 8px;
+  padding: 11px 12px;
+  margin-bottom: 0;
+  border: 0;
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--color-ink) 4%, transparent);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+  transition: background 160ms ease;
 }
-.project-color-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; min-width: 10px; }
+.sidebar-current-project:hover { background: var(--color-primary-soft); }
 .project-avatar {
   width: 22px;
   height: 22px;
@@ -893,35 +395,51 @@ watch(showModal, async (visible) => {
   font-size: 0.56rem;
   font-weight: 750;
 }
-.project-avatar.small {
-  width: 20px;
-  height: 20px;
-  flex-basis: 20px;
-  border-radius: 6px;
+.project-avatar.small { width: 20px; height: 20px; flex-basis: 20px; }
+.project-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-
-.bubble-backdrop { position: fixed; inset: 0; z-index: 99; }
-.project-icon { font-size: 16px; flex-shrink: 0; }
-.project-name { font-size: 13px; font-weight: 500; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* Sidebar menu */
-.sidebar-menu {
-  flex: 1; padding: 10px; display: flex; flex-direction: column; gap: 2px;
-}
-.btn-block { width: 100%; }
-.btn-sm { font-size: 12px; padding: 5px 10px; }
-
+.current-project-arrow { color: var(--color-ink-3); font-size: 0.65rem; }
 .menu-item-wrap { position: relative; }
-
+.project-switch-wrap { width: 100%; }
+.project-switch-button {
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 9px;
+}
+.project-switch-button .menu-label { font-size: 0.76rem; }
+.project-switch-chevron {
+  margin-left: auto;
+  color: var(--color-ink-3);
+  font-size: 0.78rem;
+  transition: transform 160ms ease;
+}
+.project-switch-button.active .project-switch-chevron { transform: rotate(180deg); }
+.sidebar-page-link { margin-top: 1px; }
 .sidebar-menu-item {
   width: 100%;
-  display: flex; align-items: center; gap: 8px;
-  padding: 10px 12px; border-radius: 8px; cursor: pointer;
-  border: 0; background: transparent; color: inherit; font-family: inherit;
-  text-align: left; appearance: none;
-  transition: all 0.2s;
+  min-height: 41px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+  transition: background 160ms ease, color 160ms ease, transform 100ms ease;
 }
-.sidebar-menu-item:hover { background: rgba(0,0,0,0.04); }
+.sidebar-menu-item:hover { background: color-mix(in srgb, var(--color-ink) 4%, transparent); }
+.sidebar-menu-item:active { transform: scale(0.985); }
 .sidebar-menu-item.active { background: var(--color-primary-soft); }
 .menu-icon {
   width: 22px;
@@ -929,285 +447,491 @@ watch(showModal, async (visible) => {
   place-items: center;
   flex-shrink: 0;
   color: var(--color-ink-3);
-  transition: color 160ms ease;
 }
 .sidebar-menu-item:hover .menu-icon,
 .sidebar-menu-item.active .menu-icon { color: var(--color-primary); }
-.menu-label { font-size: 0.8rem; font-weight: 600; color: var(--color-ink-2); }
-.clear-menu-item .menu-icon { color: var(--color-ink-3); }
-.clear-menu-item:hover .menu-icon { color: var(--color-ink-2); }
-.clear-menu-item .menu-label { color: var(--color-ink-2); }
+.menu-label { color: var(--color-ink-2); font-size: 0.8rem; font-weight: 620; }
 .theme-current {
   margin-left: auto;
   color: var(--color-ink-3);
-  font-size: 0.62rem;
-  font-weight: 500;
+  font-size: 0.61rem;
   white-space: nowrap;
 }
-
-.theme-option-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-.theme-option {
-  width: 100%;
-  min-height: 58px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 7px 4px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-surface-soft);
-  color: var(--color-ink-2);
-  cursor: pointer;
-  font: 600 0.66rem/1.2 var(--font-family);
-  text-align: center;
-  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
-}
-.theme-option:hover { border-color: var(--color-ink-3); color: var(--color-ink); }
-.theme-option.active {
-  border-color: color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
-  background: var(--color-primary-soft);
-  color: var(--color-primary-hover);
-}
-.theme-option-icon { width: 18px; height: 18px; display: grid; place-items: center; }
-.theme-option-check {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.theme-option.active .theme-option-check { opacity: 1; }
-
-/* Bubble pops to the RIGHT */
+.settings-menu-item { margin-top: 4px; }
 .sidebar-bubble {
-  position: absolute; left: calc(100% + 8px); top: 0;
-  width: 220px; padding: 12px;
-  background: var(--color-surface); border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-pop);
-  z-index: 100; display: flex; flex-direction: column; gap: 6px;
+  position: absolute;
+  z-index: 100;
+  top: 0;
+  left: calc(100% + 8px);
+  width: 276px;
   max-height: calc(100vh - 24px);
-  overflow-y: auto;
-}
-.bubble-row { display: flex; gap: 4px; align-items: center; justify-content: space-between; }
-.bubble-label { font-size: 0.72rem; color: var(--color-ink-2); }
-.personalize-bubble {
-  width: 278px;
-  gap: 13px;
-  padding: 14px;
-}
-.personalize-intro {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding-bottom: 11px;
+  gap: 9px;
+  padding: 13px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-pop);
+}
+.projects-bubble { width: 248px; }
+.bubble-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 9px;
   border-bottom: 1px solid var(--color-border);
 }
-.personalize-intro strong {
-  color: var(--color-ink);
-  font-size: 0.78rem;
-}
-.personalize-intro small,
-.personalize-row small {
+.bubble-head > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.bubble-head strong { font-size: 0.76rem; }
+.bubble-head small { color: var(--color-ink-3); font-size: 0.57rem; line-height: 1.4; }
+.bubble-status {
+  flex-shrink: 0;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
   color: var(--color-ink-3);
-  font-size: 0.61rem;
-  line-height: 1.4;
+  font-size: 0.5rem;
+  font-weight: 650;
 }
-.personalize-section {
+.bubble-status.good { background: var(--color-primary-soft); color: var(--color-primary-hover); }
+.mcp-endpoint {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 8px;
+  padding: 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-ink) 2.5%, transparent);
+}
+.mcp-endpoint > span { grid-column: 1 / -1; color: var(--color-ink-3); font-size: 0.54rem; font-weight: 650; }
+.mcp-endpoint code { overflow-wrap: anywhere; color: var(--color-ink-2); font: 0.58rem/1.45 var(--font-mono); }
+.mcp-endpoint button {
+  align-self: center;
+  height: 27px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary-hover);
+  cursor: pointer;
+  font: 650 0.56rem var(--font-family);
+}
+.bubble-note {
+  padding: 7px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--status-idle) 8%, transparent);
+  color: var(--color-ink-2);
+  font-size: 0.56rem;
+  line-height: 1.5;
+}
+.bubble-note code { font-family: var(--font-mono); font-size: 0.53rem; }
+.mcp-tools { display: flex; flex-direction: column; gap: 2px; }
+.mcp-tools strong { margin-bottom: 3px; color: var(--color-ink-2); font-size: 0.61rem; }
+.mcp-tools > span {
+  padding: 4px 6px;
+  border-radius: 5px;
+  color: var(--color-ink-3);
+  font: 0.54rem/1.4 var(--font-mono);
+}
+.mcp-tools > span:nth-child(even) { background: color-mix(in srgb, var(--color-ink) 2.5%, transparent); }
+.project-list { display: flex; flex-direction: column; gap: 2px; max-height: 170px; overflow-y: auto; }
+.project-row {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  border-radius: 7px;
+  transition: background 140ms ease;
 }
-.personalize-section + .personalize-section {
-  padding-top: 12px;
-  border-top: 1px solid var(--color-border);
+.project-row:hover { background: color-mix(in srgb, var(--color-ink) 4%, transparent); }
+.project-row.active { background: var(--color-primary-soft); }
+.project-main {
+  min-width: 0;
+  min-height: 36px;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 7px;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-2);
+  cursor: pointer;
+  font: 600 0.7rem var(--font-family);
+  text-align: left;
 }
-.personalize-section-title {
+.project-main > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-icon-action {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--color-ink-3);
-  font-size: 0.58rem;
-  font-weight: 720;
-  letter-spacing: 0.08em;
+  cursor: pointer;
+  opacity: 0;
 }
-.personalize-row {
+.project-row:hover .project-icon-action { opacity: 1; }
+.project-icon-action:hover { background: var(--color-primary-soft); color: var(--color-primary-hover); }
+.project-icon-action.delete:hover { background: color-mix(in srgb, var(--color-danger) 8%, transparent); color: var(--color-danger); }
+.bubble-empty { padding: 12px; color: var(--color-ink-3); font-size: 0.65rem; text-align: center; }
+.sidebar-button {
+  width: 100%;
   min-height: 32px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  background: var(--color-surface);
+  color: var(--color-ink-2);
+  cursor: pointer;
+  font: 640 0.61rem var(--font-family);
+}
+.sidebar-button:hover { border-color: var(--color-primary); color: var(--color-primary-hover); }
+.sidebar-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.bubble-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.bubble-actions button {
+  min-height: 29px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-ink) 4%, transparent);
+  color: var(--color-ink-2);
+  cursor: pointer;
+  font: 600 0.6rem var(--font-family);
+}
+.bubble-actions button:hover { background: var(--color-primary-soft); color: var(--color-primary-hover); }
+
+/* iOS grouped project picker */
+.projects-bubble {
+  width: 312px;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 18px;
+  background: var(--color-surface);
+  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.2);
+}
+.project-bubble-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 13px 14px 10px;
+  border-bottom: 1px solid var(--color-line);
 }
-.personalize-row > span {
+.project-bubble-head strong {
+  color: var(--color-ink);
+  font: 650 1rem var(--font-family);
+}
+.project-bubble-head span {
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--color-surface-soft);
+  color: var(--color-ink-3);
+  font: 560 0.7rem var(--font-family);
+}
+.projects-bubble .project-list {
+  gap: 2px;
+  max-height: 280px;
+  padding: 6px;
+}
+.project-row {
+  position: relative;
+  min-height: 50px;
+  gap: 5px;
+  padding: 2px 7px 2px 3px;
+  border-radius: 11px;
+}
+.project-row + .project-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 10px;
+  left: 48px;
+  height: 1px;
+  background: var(--color-line);
+}
+.project-row:hover { background: color-mix(in srgb, var(--color-ink) 4%, transparent); }
+.project-row.active {
+  background: var(--color-primary-soft);
+}
+.project-row.active::before,
+.project-row.active + .project-row::before {
+  opacity: 0;
+}
+.project-main {
+  min-height: 48px;
+  gap: 9px;
+  padding: 5px 3px 5px 6px;
+  color: var(--color-ink);
+  font: 540 0.9rem var(--font-family);
+}
+.project-main .project-avatar.small {
+  width: 28px;
+  height: 28px;
+  flex-basis: 28px;
+  border-radius: 9px;
+  font-size: 0.72rem;
+}
+.project-name-text {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.personalize-row strong {
-  color: var(--color-ink-2);
-  font-size: 0.69rem;
-  font-weight: 620;
-}
-.personalize-reset {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-ink-3);
-  cursor: pointer;
-  font: 500 0.62rem/1.5 var(--font-family);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
-  text-underline-offset: 3px;
-}
-.personalize-reset:hover { color: var(--color-primary-hover); }
-.glass-opacity-control {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding-top: 3px;
-}
-.glass-opacity-control > span {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--color-ink-2);
-  font-size: 0.7rem;
-}
-.glass-opacity-control strong {
+.project-current-mark {
+  margin-left: auto;
+  margin-right: 3px;
   color: var(--color-primary-hover);
-  font-size: 0.63rem;
-  font-variant-numeric: tabular-nums;
-}
-.glass-opacity-control input {
-  width: 100%;
-  accent-color: var(--color-primary);
-}
-.sidebar-text-btn {
-  flex: 1; padding: 6px 0; border: none; border-radius: 6px;
-  background: rgba(0,0,0,0.04); cursor: pointer; font-size: 0.7rem;
-  color: var(--color-ink-2); transition: all 0.2s; font-family: inherit;
-  text-align: center;
-}
-.sidebar-text-btn:hover { background: rgba(0,0,0,0.08); color: var(--color-ink); }
-
-.bubble-project-list { max-height: 120px; overflow-y: auto; }
-.bubble-project-item {
-  display: flex; align-items: center; gap: 4px; padding: 6px 8px;
-  border-radius: 6px; cursor: pointer; font-size: 0.75rem; color: var(--color-ink-2);
-  transition: background 0.15s;
-}
-.bubble-project-item:hover { background: rgba(0,0,0,0.04); }
-.bubble-project-item span.project-avatar { flex: 0 0 20px; }
-.bubble-project-item span:not(.project-avatar) { flex: 1; cursor: pointer; }
-.bubble-project-item.active { background: var(--color-primary-soft); color: var(--color-primary); }
-.bubble-project-edit, .bubble-project-del {
-  width: 18px; height: 18px; border-radius: 50%; border: none;
-  cursor: pointer; font-size: 9px; display: flex; align-items: center; justify-content: center;
-  opacity: 0; transition: opacity 0.15s; flex-shrink: 0;
-}
-.bubble-project-edit { background: rgba(0,0,0,0.06); color: var(--color-ink-3); }
-.bubble-project-del { background: rgba(0,0,0,0.06); color: var(--color-ink-3); }
-.bubble-project-item:hover .bubble-project-edit,
-.bubble-project-item:hover .bubble-project-del { opacity: 1; }
-.bubble-project-edit:hover { background: var(--color-primary); color: #fff; }
-.bubble-project-del:hover { background: var(--color-danger); color: #fff; }
-.bubble-empty { font-size: 0.7rem; color: var(--color-ink-3); text-align: center; padding: 8px; }
-
-.bubble-title { font-size: 0.8rem; font-weight: 700; color: var(--color-ink); margin-bottom: 2px; }
-.bubble-desc { font-size: 0.7rem; color: var(--color-ink-3); margin-bottom: 4px; }
-.bubble-ver { font-size: 0.65rem; color: var(--color-ink-3); line-height: 1.5; }
-
-.help-bubble {
-  width: 304px;
-  gap: 10px;
-  padding: 14px;
-}
-.help-kicker {
-  color: var(--color-primary-hover);
-  font-size: 0.57rem;
-  font-weight: 740;
-  letter-spacing: 0.09em;
-}
-.help-title {
-  color: var(--color-ink);
-  font-size: 0.86rem;
-  font-weight: 720;
-  line-height: 1.3;
-}
-.help-desc {
-  color: var(--color-ink-3);
-  font-size: 0.64rem;
-  line-height: 1.55;
-}
-.help-quick-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 3px 0;
-  list-style: none;
-}
-.help-quick-list li {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 8px;
-  padding: 7px 0;
-}
-.help-quick-list li + li {
-  border-top: 1px solid color-mix(in srgb, var(--color-border) 72%, transparent);
-}
-.help-quick-list li > span {
-  padding-top: 1px;
-  color: var(--color-primary-hover);
-  font: 700 0.57rem/1.2 var(--font-mono);
-}
-.help-quick-list div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.help-quick-list strong {
-  color: var(--color-ink-2);
-  font-size: 0.67rem;
-}
-.help-quick-list small {
-  color: var(--color-ink-3);
-  font-size: 0.61rem;
-  line-height: 1.5;
-}
-.help-note {
-  padding: 8px 9px;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--color-primary) 7%, transparent);
-  color: var(--color-ink-2);
-  font-size: 0.61rem;
-  line-height: 1.45;
-}
-
-.clear-bubble {
-  width: 240px;
-  gap: 8px;
-}
-.clear-title {
-  color: var(--color-ink);
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 700;
 }
-.clear-copy {
+.project-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.project-icon-action {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 50%;
+  background: var(--ios-fill, color-mix(in srgb, var(--color-ink) 5%, transparent));
+  color: var(--color-ink-2);
+  opacity: 0.74;
+  font-size: 0.72rem;
+}
+.project-row:hover .project-icon-action { opacity: 1; }
+.project-icon-action:hover {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-hover);
+}
+.project-icon-action.delete:hover {
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+}
+.projects-bubble .bubble-empty {
+  padding: 20px 12px;
+  font-size: 0.76rem;
+}
+.projects-bubble .sidebar-button {
+  width: calc(100% - 18px);
+  min-height: 42px;
+  margin: 7px 9px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: #07372E;
+  font: 630 0.78rem var(--font-family);
+}
+.projects-bubble .sidebar-button:hover {
+  background: var(--color-primary-hover);
+  color: #FFFFFF;
+}
+.projects-bubble .sidebar-button:disabled {
+  background: var(--color-surface-soft);
   color: var(--color-ink-3);
-  font-size: 0.63rem;
-  line-height: 1.55;
+}
+.projects-bubble .bubble-actions {
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  margin-top: 1px;
+  border-top: 1px solid var(--color-line);
+}
+.projects-bubble .bubble-actions button {
+  min-height: 44px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-primary-hover);
+  font: 560 0.8rem var(--font-family);
+}
+.projects-bubble .bubble-actions button + button {
+  border-left: 1px solid var(--color-line);
+}
+.projects-bubble .bubble-actions button:hover {
+  background: color-mix(in srgb, var(--color-primary) 7%, transparent);
 }
 
-/* === Dark mode overrides === */
-html.dark .sidebar-menu-item:hover { background: rgba(255,255,255,0.06); }
-html.dark .sidebar-text-btn { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.6); }
-html.dark .sidebar-text-btn:hover { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.85); }
-html.dark .bubble-project-item:hover { background: rgba(255,255,255,0.06); }
-html.dark .bubble-project-edit,
-html.dark .bubble-project-del { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.7); }
+/* iOS grouped sidebar */
+.app-sidebar {
+  --color-bg: #F2F2F7;
+  --color-surface: #FFFFFF;
+  --color-surface-soft: #F2F2F7;
+  --color-border: #E5E5EA;
+  --color-line: #D1D1D6;
+  --color-ink: #000000;
+  --color-ink-2: rgba(60, 60, 67, 0.68);
+  --color-ink-3: #8E8E93;
+  --ios-fill: rgba(118, 118, 128, 0.12);
+  width: 232px;
+  border-right: 0;
+  background: var(--color-bg);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+}
+html.dark .app-sidebar {
+  --color-bg: #000000;
+  --color-surface: #1C1C1E;
+  --color-surface-soft: #000000;
+  --color-border: #38383A;
+  --color-line: #38383A;
+  --color-ink: #FFFFFF;
+  --color-ink-2: rgba(235, 235, 245, 0.64);
+  --color-ink-3: #8E8E93;
+  --ios-fill: rgba(118, 118, 128, 0.24);
+}
+.app-sidebar.collapsed { width: 22px; background: transparent; }
+.sidebar-brand {
+  gap: 11px;
+  padding: 18px 16px 13px;
+}
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  flex-basis: 40px;
+}
+.brand-copy { gap: 2px; }
+.brand-word {
+  color: var(--color-ink);
+  font-size: 1.28rem;
+  font-weight: 720;
+  letter-spacing: -0.035em;
+}
+.brand-tagline {
+  color: var(--color-ink-3);
+  font-size: 0.56rem;
+  letter-spacing: 0.1em;
+}
+.sidebar-menu {
+  gap: 0;
+  padding: 4px 10px calc(10px + env(safe-area-inset-bottom));
+}
+.sidebar-section-label {
+  padding: 0 12px 6px;
+  color: var(--color-ink-3);
+  font-size: 0.7rem;
+  font-weight: 560;
+  letter-spacing: 0.01em;
+}
+.workspace-label { margin-top: 14px; }
+.sidebar-project-group,
+.sidebar-nav-card {
+  padding: 4px;
+  border-radius: 15px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 7px 22px rgba(15, 23, 42, 0.04);
+}
+.sidebar-project-group {
+  gap: 1px;
+  margin-bottom: 0;
+}
+.sidebar-current-project {
+  min-height: 50px;
+  padding: 8px 9px;
+  border-radius: 11px;
+}
+.sidebar-current-project:hover { background: var(--ios-fill); }
+.sidebar-current-project .project-avatar {
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  border-radius: 9px;
+  font-size: 0.72rem;
+}
+.project-name {
+  color: var(--color-ink);
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+.current-project-arrow { font-size: 0.8rem; }
+.project-switch-button {
+  min-height: 42px;
+  padding: 6px 9px;
+  border-radius: 10px;
+}
+.project-switch-button .menu-label { font-size: 0.84rem; font-weight: 520; }
+.sidebar-nav-card { margin-bottom: 0; }
+.sidebar-page-link { margin: 0; }
+.sidebar-menu-item {
+  min-height: 48px;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 11px;
+}
+.sidebar-menu-item:hover { background: var(--ios-fill); }
+.sidebar-menu-item.active { background: var(--color-primary-soft); }
+.sidebar-menu-item:active { transform: scale(0.985); }
+.menu-icon {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 9px;
+  background: var(--ios-fill);
+  color: var(--color-ink-2);
+}
+.menu-icon :deep(.sidebar-icon) { width: 17px; height: 17px; }
+.sidebar-menu-item:hover .menu-icon { background: var(--ios-fill); color: var(--color-ink); }
+.sidebar-menu-item.active .menu-icon {
+  background: color-mix(in srgb, var(--color-primary) 11%, transparent);
+  color: var(--color-primary-hover);
+}
+.menu-label { color: var(--color-ink); font-size: 0.9rem; font-weight: 520; }
+.theme-current { color: var(--color-ink-3); font-size: 0.72rem; }
+.project-switch-chevron { font-size: 0.84rem; }
+.settings-menu-item { margin: 0; }
+.settings-nav-card { padding: 4px; }
+.sidebar-menu-spacer { min-height: 18px; }
+.sidebar-collapse-btn {
+  position: absolute;
+  z-index: 10;
+  top: 50%;
+  right: 0;
+  width: 16px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  color: var(--color-ink-3);
+  cursor: pointer;
+  transform: translateY(-50%);
+  box-shadow: -2px 0 8px rgba(15, 23, 42, 0.06);
+}
+.app-sidebar.collapsed .sidebar-collapse-btn {
+  border-right: 1px solid var(--color-border);
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+}
+.sidebar-collapse-btn:hover { background: var(--color-surface); color: var(--color-primary); }
+.sidebar-collapse-btn :deep(.sidebar-icon) { width: 12px; height: 12px; }
+@media (max-width: 900px) {
+  .app-sidebar {
+    position: fixed;
+    z-index: 500;
+    inset: 0 auto 0 0;
+    width: min(84vw, 300px);
+    box-shadow: 18px 0 50px rgba(15, 23, 42, 0.16);
+  }
+  .app-sidebar.collapsed {
+    width: 22px;
+    border-right: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .sidebar-brand { padding-top: calc(14px + env(safe-area-inset-top)); }
+  .sidebar-menu { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .sidebar-menu-item { min-height: 46px; }
+  .menu-label { font-size: 0.94rem; }
+  .theme-current { font-size: 0.72rem; }
+  .sidebar-current-project { min-height: 48px; }
+  .sidebar-collapse-btn { height: 56px; }
+  .project-main { min-height: 44px; }
+  .project-icon-action { width: 36px; height: 36px; opacity: 0.72; }
+}
+html.dark .sidebar-menu-item:hover,
+html.dark .project-row:hover { background: rgba(255, 255, 255, 0.06); }
 </style>

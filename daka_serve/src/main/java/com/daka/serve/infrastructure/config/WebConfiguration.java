@@ -23,7 +23,26 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addMapping("/api/**")
             .allowedOrigins(allowedOrigins)
             .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-            .allowedHeaders("Authorization", "Content-Type", "Accept")
+            .allowedHeaders(
+                "Authorization",
+                "Content-Type",
+                "Accept",
+                "Mcp-Protocol-Version",
+                "Mcp-Session-Id",
+                "Last-Event-ID"
+            )
+            .maxAge(3600);
+        registry.addMapping("/mcp")
+            .allowedOrigins(allowedOrigins)
+            .allowedMethods("POST", "OPTIONS")
+            .allowedHeaders(
+                "Authorization",
+                "Content-Type",
+                "Accept",
+                "Mcp-Protocol-Version",
+                "Mcp-Session-Id",
+                "Last-Event-ID"
+            )
             .maxAge(3600);
     }
 }

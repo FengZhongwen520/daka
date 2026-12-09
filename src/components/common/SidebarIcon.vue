@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{
-  name: 'projects' | 'storage' | 'wallpaper' | 'layout' | 'help' | 'trash' | 'sun' | 'moon' | 'system' | 'chevron-left' | 'chevron-right'
+  name: 'projects' | 'todo' | 'mcp' | 'settings' | 'storage' | 'wallpaper' | 'layout' | 'help' | 'trash' | 'sun' | 'moon' | 'system' | 'chevron-left' | 'chevron-right'
 }>()
 </script>
 
@@ -15,6 +15,23 @@ defineProps<{
       <path d="M4.5 8.25h15v9.25a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V8.25Z" />
       <path d="M6.5 8.25V6.5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v1.75" />
       <path d="M8 12.25h8M8 15.75h5" />
+    </template>
+
+    <template v-else-if="name === 'todo'">
+      <path d="M5 5.25h14a1.75 1.75 0 0 1 1.75 1.75v11A1.75 1.75 0 0 1 19 19.75H5A1.75 1.75 0 0 1 3.25 18V7A1.75 1.75 0 0 1 5 5.25Z" />
+      <path d="m7 10 1.25 1.25L10.5 9M12.5 10h4M7 15l1.25 1.25L10.5 14M12.5 15h4" />
+    </template>
+
+    <template v-else-if="name === 'mcp'">
+      <circle cx="12" cy="5" r="2.25" />
+      <circle cx="5" cy="17" r="2.25" />
+      <circle cx="19" cy="17" r="2.25" />
+      <path d="m10.55 7 2.9 5.55M6.45 15.35 10.4 8.6M17.55 15.35 13.6 8.6M7.25 17h9.5" />
+    </template>
+
+    <template v-else-if="name === 'settings'">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.2 13.5a7.8 7.8 0 0 0 0-3l1.5-1.2-1.8-3.1-1.8.7a7.8 7.8 0 0 0-2.6-1.5L14.2 3h-3.6l-.3 2.4a7.8 7.8 0 0 0-2.6 1.5l-1.8-.7-1.8 3.1 1.5 1.2a7.8 7.8 0 0 0 0 3l-1.5 1.2 1.8 3.1 1.8-.7a7.8 7.8 0 0 0 2.6 1.5l.3 2.4h3.6l.3-2.4a7.8 7.8 0 0 0 2.6-1.5l1.8.7 1.8-3.1-1.5-1.2Z" />
     </template>
 
     <template v-else-if="name === 'wallpaper'">

@@ -122,6 +122,21 @@ html, body {
   background: var(--color-bg);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+a,
+input,
+textarea,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+select {
+  touch-action: manipulation;
 }
 
 #app {
@@ -133,12 +148,24 @@ html, body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
 }
 
 .app-body {
   display: flex;
   flex: 1;
   overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .app-body {
+    position: relative;
+  }
+  .app-main,
+  .todo-page {
+    width: calc(100% - 22px);
+    margin-left: 22px;
+  }
 }
 
 /* === Sidebar === */

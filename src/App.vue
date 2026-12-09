@@ -4,9 +4,12 @@ import AppSidebar from './components/AppSidebar.vue'
 import AppCalendar from './components/AppContent.vue'
 import FeedbackHost from './components/common/FeedbackHost.vue'
 import { getItem, setItem } from './storage'
+import { activePage } from './store'
 
 const AppModal = defineAsyncComponent(() => import('./components/AppModal.vue'))
 const WelcomeDialog = defineAsyncComponent(() => import('./components/WelcomeDialog.vue'))
+const TodoPage = defineAsyncComponent(() => import('./components/TodoPage.vue'))
+const SettingsPage = defineAsyncComponent(() => import('./components/SettingsPage.vue'))
 
 const showModal = ref(false)
 const modalMode = ref<'add' | 'edit'>('add')
@@ -46,7 +49,9 @@ onMounted(() => {
   <div class="app-layout">
     <div class="app-body">
       <AppSidebar />
-      <AppCalendar />
+      <SettingsPage v-if="activePage === 'settings'" />
+      <TodoPage v-else-if="activePage === 'todo'" />
+      <AppCalendar v-else />
     </div>
     <AppModal v-if="showModal" />
   </div>

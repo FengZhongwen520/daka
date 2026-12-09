@@ -162,6 +162,12 @@ async function hydrateCloud(): Promise<void> {
   for (const record of records) cloudValues.set(record.key, record.value)
 }
 
+export async function refreshCloudStorage(): Promise<void> {
+  if (storageMode.value !== 'cloud' || !sessionToken) return
+  await hydrateCloud()
+  storageRevision.value += 1
+}
+
 function enqueueWrite(task: () => Promise<void>): void {
   writeChain = writeChain
     .then(task)
