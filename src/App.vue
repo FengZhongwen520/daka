@@ -9,6 +9,7 @@ import { activePage } from './store'
 const AppModal = defineAsyncComponent(() => import('./components/AppModal.vue'))
 const WelcomeDialog = defineAsyncComponent(() => import('./components/WelcomeDialog.vue'))
 const TodoPage = defineAsyncComponent(() => import('./components/TodoPage.vue'))
+const DiaryPage = defineAsyncComponent(() => import('./components/DiaryPage.vue'))
 const SettingsPage = defineAsyncComponent(() => import('./components/SettingsPage.vue'))
 
 const showModal = ref(false)
@@ -51,6 +52,7 @@ onMounted(() => {
       <AppSidebar />
       <SettingsPage v-if="activePage === 'settings'" />
       <TodoPage v-else-if="activePage === 'todo'" />
+      <DiaryPage v-else-if="activePage === 'diary'" />
       <AppCalendar v-else />
     </div>
     <AppModal v-if="showModal" />

@@ -41,6 +41,9 @@ export interface DiaryEntry {
   content: string
   mood: string
   tags: string[]
+  favorite?: boolean
+  weather?: string
+  location?: string
   createdAt: Date
   updatedAt: Date
 }

@@ -4,7 +4,7 @@ import { getItem, setItem } from '../storage'
 const now = new Date()
 
 export const selectedProjectId = ref<number | null>(null)
-export type AppPage = 'workspace' | 'todo' | 'settings'
+export type AppPage = 'workspace' | 'todo' | 'diary' | 'settings'
 export const activePage = ref<AppPage>('workspace')
 // Restore last project on module load
 const lastId = getItem('last-project')
@@ -131,6 +131,10 @@ export function selectProject(id: number) {
 
 export function openTodoPage() {
   activePage.value = 'todo'
+}
+
+export function openDiaryPage() {
+  activePage.value = 'diary'
 }
 
 export function openSettingsPage() {

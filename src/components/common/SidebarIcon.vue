@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{
-  name: 'projects' | 'todo' | 'mcp' | 'settings' | 'storage' | 'wallpaper' | 'layout' | 'help' | 'trash' | 'sun' | 'moon' | 'system' | 'chevron-left' | 'chevron-right'
+  name: 'projects' | 'todo' | 'diary' | 'mcp' | 'settings' | 'storage' | 'wallpaper' | 'layout' | 'help' | 'trash' | 'sun' | 'moon' | 'system' | 'chevron-left' | 'chevron-right'
 }>()
 </script>
 
@@ -20,6 +20,11 @@ defineProps<{
     <template v-else-if="name === 'todo'">
       <path d="M5 5.25h14a1.75 1.75 0 0 1 1.75 1.75v11A1.75 1.75 0 0 1 19 19.75H5A1.75 1.75 0 0 1 3.25 18V7A1.75 1.75 0 0 1 5 5.25Z" />
       <path d="m7 10 1.25 1.25L10.5 9M12.5 10h4M7 15l1.25 1.25L10.5 14M12.5 15h4" />
+    </template>
+
+    <template v-else-if="name === 'diary'">
+      <path d="M6 3.75h11.75A2.25 2.25 0 0 1 20 6v12.25H6A2.25 2.25 0 0 1 3.75 16V6A2.25 2.25 0 0 1 6 3.75Z" />
+      <path d="M6 3.75v14.5M9.25 8h7M9.25 11.5h5.5" />
     </template>
 
     <template v-else-if="name === 'mcp'">

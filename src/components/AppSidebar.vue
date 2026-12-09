@@ -2,6 +2,7 @@
 import { computed, inject, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import {
   activePage,
+  openDiaryPage,
   openSettingsPage,
   openTodoPage,
   openWorkspace,
@@ -58,6 +59,12 @@ function navigateToProject(id: number) {
 
 function openTodoNavigation() {
   openTodoPage()
+  activeModule.value = ''
+  closeOnMobile()
+}
+
+function openDiaryNavigation() {
+  openDiaryPage()
   activeModule.value = ''
   closeOnMobile()
 }
@@ -270,6 +277,18 @@ watch(showModal, async (visible) => {
             <span class="menu-icon"><SidebarIcon name="todo" /></span>
             <span class="menu-label">待办</span>
             <span class="theme-current">规划</span>
+          </button>
+        </div>
+        <div class="menu-item-wrap sidebar-page-link">
+          <button
+            type="button"
+            class="sidebar-menu-item"
+            :class="{ active: activePage === 'diary' }"
+            @click="openDiaryNavigation"
+          >
+            <span class="menu-icon"><SidebarIcon name="diary" /></span>
+            <span class="menu-label">日记</span>
+            <span class="theme-current">记录</span>
           </button>
         </div>
       </div>
@@ -852,6 +871,9 @@ html.dark .app-sidebar {
 .project-switch-button .menu-label { font-size: 0.84rem; font-weight: 520; }
 .sidebar-nav-card { margin-bottom: 0; }
 .sidebar-page-link { margin: 0; }
+.sidebar-page-link + .sidebar-page-link {
+  border-top: 1px solid color-mix(in srgb, var(--color-line) 72%, transparent);
+}
 .sidebar-menu-item {
   min-height: 48px;
   gap: 10px;
