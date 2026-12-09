@@ -15,13 +15,13 @@ import {
   formatDueAt,
   fromDateTimeLocal,
   isImportant,
-  isUrgent,
   normalizeTodoGroup,
   normalizeTodoItem,
   toDateTimeLocal,
   type TodoGroup,
   type TodoItem,
   type TodoPriority,
+  type TodoQuadrant,
   type TodoRecurrence,
   type TodoSubtask,
   type TodoStatus,
@@ -55,6 +55,7 @@ interface DetailDraft {
   text: string
   priority: TodoPriority
   important: boolean
+  quadrant: TodoQuadrant
   dueAtLocal: string
   recurrence: TodoRecurrence
   tagsText: string
@@ -77,6 +78,13 @@ interface TimelineColumn {
   tasks: PageTask[]
 }
 
+interface QuadrantColumn {
+  key: TodoQuadrant
+  title: string
+  hint: string
+  tasks: PageTask[]
+}
+
 interface QuickEditorState {
   taskKey: string
   kind: QuickEditorKind
@@ -95,6 +103,9 @@ const loading = ref(true)
 const loadError = ref('')
 const activeScope = ref<Scope>('all')
 const viewMode = ref<TodoViewMode>('list')
+const quadrantListKey = ref('all')
+const quadrantDraggingKey = ref<string | null>(null)
+const quadrantDragOver = ref<TodoQuadrant | null>(null)
 const search = ref('')
 const statusFilter = ref<StatusFilter>('all')
 const priorityFilter = ref<TodoPriority | 'all'>('all')
@@ -207,6 +218,14 @@ const visibleTasks = computed(() => {
     })
 })
 
+const quadrantTasks = computed(() => {
+  if (quadrantListKey.value === 'all') return visibleTasks.value
+  const [widgetIdText, groupIdText] = quadrantListKey.value.split(':')
+  const widgetId = Number(widgetIdText)
+  const groupId = Number(groupIdText)
+  return visibleTasks.value.filter(task => task.widgetId === widgetId && task.groupId === groupId)
+})
+
 const groupedTasks = computed<TaskSection[]>(() => {
   const sections = new Map<string, TaskSection>()
   for (const task of visibleTasks.value) {
@@ -282,32 +301,31 @@ const timelineColumns = computed<TimelineColumn[]>(() => {
   return [...columns, later, undated]
 })
 
-const quadrants = computed(() => {
-  const now = new Date()
+const quadrants = computed<QuadrantColumn[]>(() => {
   return [
     {
       key: 'do',
       title: '重要且紧急',
       hint: '立即处理',
-      tasks: visibleTasks.value.filter(task => isImportant(task) && isUrgent(task, now)),
+      tasks: quadrantTasks.value.filter(task => task.quadrant === 'do'),
     },
     {
       key: 'plan',
       title: '重要不紧急',
       hint: '安排时间',
-      tasks: visibleTasks.value.filter(task => isImportant(task) && !isUrgent(task, now)),
+      tasks: quadrantTasks.value.filter(task => task.quadrant === 'plan'),
     },
     {
       key: 'delegate',
       title: '紧急不重要',
       hint: '快速处理或委托',
-      tasks: visibleTasks.value.filter(task => !isImportant(task) && isUrgent(task, now)),
+      tasks: quadrantTasks.value.filter(task => task.quadrant === 'delegate'),
     },
     {
       key: 'later',
       title: '不重要不紧急',
       hint: '有空再做',
-      tasks: visibleTasks.value.filter(task => !isImportant(task) && !isUrgent(task, now)),
+      tasks: quadrantTasks.value.filter(task => task.quadrant === 'later'),
     },
   ]
 })
@@ -438,6 +456,63 @@ function saveSource(widgetId: number) {
 function listNameForTask(task: PageTask): string {
   if (task.groupId == null) return '未分类'
   return listsByKey.value.get(listKey(task.widgetId, task.groupId))?.title ?? '未分类'
+}
+
+watch(lists, (nextLists) => {
+  if (
+    quadrantListKey.value !== 'all'
+    && !nextLists.some(list => list.key === quadrantListKey.value)
+  ) {
+    quadrantListKey.value = 'all'
+  }
+})
+
+function setTaskQuadrant(taskKeyValue: string, quadrant: TodoQuadrant): boolean {
+  const found = findTask(taskKeyValue)
+  if (!found || found.task.quadrant === quadrant) return false
+  found.task.quadrant = quadrant
+  found.task.important = quadrant === 'do' || quadrant === 'plan'
+  found.task.updatedAt = new Date().toISOString()
+  saveSource(found.source.widgetId)
+  if (selectedTaskKey.value === taskKeyValue && detailDraft.value) {
+    detailDraft.value.quadrant = quadrant
+    detailDraft.value.important = found.task.important
+  }
+  return true
+}
+
+function startQuadrantDrag(event: DragEvent, task: PageTask) {
+  quadrantDraggingKey.value = task.key
+  quadrantDragOver.value = null
+  if (!event.dataTransfer) return
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData('text/plain', task.key)
+}
+
+function setQuadrantDragOver(event: DragEvent, quadrant: TodoQuadrant) {
+  event.preventDefault()
+  if (!quadrantDraggingKey.value) return
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  quadrantDragOver.value = quadrant
+}
+
+function clearQuadrantDragOver(event: DragEvent, quadrant: TodoQuadrant) {
+  const container = event.currentTarget as HTMLElement | null
+  const related = event.relatedTarget as Node | null
+  if (related && container?.contains(related)) return
+  if (quadrantDragOver.value === quadrant) quadrantDragOver.value = null
+}
+
+function dropTaskOnQuadrant(event: DragEvent, quadrant: TodoQuadrant) {
+  event.preventDefault()
+  const taskKeyValue = event.dataTransfer?.getData('text/plain') || quadrantDraggingKey.value
+  if (taskKeyValue) setTaskQuadrant(taskKeyValue, quadrant)
+  endQuadrantDrag()
+}
+
+function endQuadrantDrag() {
+  quadrantDraggingKey.value = null
+  quadrantDragOver.value = null
 }
 
 function loadSource(widgetId: number): TodoSource {
@@ -720,6 +795,7 @@ async function createTask() {
     groupId,
     priority: quickPriority.value,
     important: quickPriority.value === 'high' || quickPriority.value === 'medium',
+    quadrant: 'later',
     tags: [],
     dueAt: fromDateTimeLocal(quickDueLocal.value),
     recurrence: 'none',
@@ -791,6 +867,7 @@ function openDetail(task: PageTask | null) {
     text: task.text,
     priority: task.priority,
     important: isImportant(task),
+    quadrant: task.quadrant,
     dueAtLocal: toDateTimeLocal(task.dueAt),
     recurrence: task.recurrence,
     tagsText: task.tags.join('，'),
@@ -819,6 +896,7 @@ function saveDetail() {
   task.text = text
   task.priority = draft.priority
   task.important = draft.important
+  task.quadrant = draft.quadrant
   task.dueAt = fromDateTimeLocal(draft.dueAtLocal)
   task.recurrence = task.dueAt ? draft.recurrence : 'none'
   task.tags = [...new Set(
@@ -1191,6 +1269,13 @@ onUnmounted(() => {
               class="todo-clear-filter"
               @click="clearFilters"
             >清除</button>
+            <label v-if="viewMode === 'quadrants'" class="todo-quadrant-group-picker">
+              <span>分组</span>
+              <select v-model="quadrantListKey" aria-label="选择四象限待办分组">
+                <option value="all">全部待办</option>
+                <option v-for="list in lists" :key="list.key" :value="list.key">{{ list.title }}</option>
+              </select>
+            </label>
             <div class="todo-view-tabs" aria-label="切换任务视图">
               <button type="button" :class="{ active: viewMode === 'list' }" @click="viewMode = 'list'">列表</button>
               <button type="button" :class="{ active: viewMode === 'timeline' }" @click="viewMode = 'timeline'">时间线</button>
@@ -1373,7 +1458,17 @@ onUnmounted(() => {
             v-for="quadrant in quadrants"
             :key="quadrant.key"
             class="todo-large-quadrant"
-            :class="`quadrant-${quadrant.key}`"
+            :class="[
+              `quadrant-${quadrant.key}`,
+              {
+                'is-drop-target': quadrantDragOver === quadrant.key,
+              },
+            ]"
+            :data-quadrant-key="quadrant.key"
+            @dragenter.prevent="setQuadrantDragOver($event, quadrant.key)"
+            @dragover.prevent="setQuadrantDragOver($event, quadrant.key)"
+            @dragleave="clearQuadrantDragOver($event, quadrant.key)"
+            @drop="dropTaskOnQuadrant($event, quadrant.key)"
           >
             <header>
               <div>
@@ -1388,7 +1483,15 @@ onUnmounted(() => {
                 :key="task.key"
                 type="button"
                 class="todo-quadrant-card"
-                :class="[task.status, `priority-${task.priority}`]"
+                :class="[
+                  task.status,
+                  `priority-${task.priority}`,
+                  { 'is-dragging': quadrantDraggingKey === task.key },
+                ]"
+                draggable="true"
+                title="拖动到其他象限即可重新分类"
+                @dragstart="startQuadrantDrag($event, task)"
+                @dragend="endQuadrantDrag"
                 @click="openDetail(task)"
               >
                 <span class="todo-quadrant-card-status" :class="task.status" />
@@ -1425,6 +1528,15 @@ onUnmounted(() => {
                   <option value="high">高</option>
                   <option value="medium">中</option>
                   <option value="low">低</option>
+                </select>
+              </label>
+              <label class="todo-page-field">
+                <span>四象限</span>
+                <select v-model="detailDraft.quadrant">
+                  <option value="do">重要且紧急</option>
+                  <option value="plan">重要不紧急</option>
+                  <option value="delegate">紧急不重要</option>
+                  <option value="later">不重要不紧急</option>
                 </select>
               </label>
               <label class="todo-page-field">
@@ -2864,6 +2976,29 @@ html.dark .todo-page {
   color: var(--color-ink);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
 }
+.todo-quadrant-group-picker {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border-radius: 10px;
+  background: var(--ios-fill);
+  color: var(--color-ink-3);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+.todo-quadrant-group-picker select {
+  max-width: 132px;
+  height: 28px;
+  padding: 0 4px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 0.76rem;
+}
 .todo-status-filter {
   display: inline-flex;
   padding: 3px;
@@ -3017,6 +3152,13 @@ html.dark .todo-page {
   border: 0;
   border-radius: 15px;
   background: var(--color-surface-soft);
+  transition:
+    background 160ms var(--ease-ios),
+    box-shadow 160ms var(--ease-ios);
+}
+.todo-large-quadrant.is-drop-target {
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-primary) 62%, transparent);
 }
 .todo-large-quadrant > header { padding-bottom: 10px; }
 .todo-large-quadrant h3 { font-size: 0.92rem; font-weight: 650; }
@@ -3029,6 +3171,13 @@ html.dark .todo-page {
   border-radius: 11px;
   background: var(--color-surface);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  cursor: grab;
+  touch-action: manipulation;
+}
+.todo-quadrant-card:active { cursor: grabbing; }
+.todo-quadrant-card.is-dragging {
+  opacity: 0.42;
+  transform: scale(0.98);
 }
 .todo-quadrant-card strong { font-size: 0.82rem; font-weight: 560; }
 .todo-quadrant-card small { font-size: 0.65rem; }
@@ -3573,6 +3722,15 @@ html.dark .todo-page {
     font-size: 16px;
   }
   .todo-board-tools > select { flex: 0 0 134px; }
+  .todo-quadrant-group-picker {
+    min-height: 44px;
+    flex: 0 0 170px;
+  }
+  .todo-quadrant-group-picker select {
+    max-width: 118px;
+    height: 38px;
+    font-size: 16px;
+  }
   .todo-status-filter { flex: 0 0 auto; }
   .todo-status-filter button {
     min-height: 38px;

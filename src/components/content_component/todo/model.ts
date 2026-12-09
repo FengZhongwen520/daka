@@ -1,6 +1,7 @@
 export type TodoStatus = 'todo' | 'doing' | 'done'
 export type TodoPriority = 'none' | 'low' | 'medium' | 'high'
 export type TodoRecurrence = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'
+export type TodoQuadrant = 'do' | 'plan' | 'delegate' | 'later'
 export type TodoViewMode = 'list' | 'timeline' | 'quadrants'
 export type TodoDateFilter = 'all' | 'overdue' | 'today' | 'week' | 'no-date'
 
@@ -17,6 +18,7 @@ export interface TodoItem {
   groupId?: number
   priority: TodoPriority
   important: boolean
+  quadrant: TodoQuadrant
   tags: string[]
   dueAt?: string
   recurrence: TodoRecurrence
@@ -93,6 +95,12 @@ function normalizeStatus(value: unknown): TodoStatus {
   return value === 'doing' || value === 'done' ? value : 'todo'
 }
 
+function normalizeQuadrant(value: unknown): TodoQuadrant {
+  return value === 'do' || value === 'plan' || value === 'delegate' || value === 'later'
+    ? value
+    : 'later'
+}
+
 function normalizeSubtasks(value: unknown): TodoSubtask[] {
   if (!Array.isArray(value)) return []
   let fallbackId = 1
@@ -131,6 +139,7 @@ export function normalizeTodoItem(value: unknown, fallbackId = 1): TodoItem | nu
     important: typeof source.important === 'boolean'
       ? source.important
       : priority === 'high' || priority === 'medium',
+    quadrant: normalizeQuadrant(source.quadrant),
     tags,
     dueAt,
     recurrence: normalizeRecurrence(source.recurrence),
