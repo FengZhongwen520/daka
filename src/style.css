@@ -1,75 +1,92 @@
 /* === CSS Variables === */
 :root {
-  /* Brand — 薄荷绿 */
-  --color-primary: #2DD4A8;
-  --color-primary-hover: #1FB99A;
-  --color-primary-bg: rgba(45, 212, 168, 0.1);
-  --color-primary-soft: rgba(45, 212, 168, 0.12);
+  /* iOS semantic color system */
+  --system-blue: #007AFF;
+  --system-green: #34C759;
+  --system-orange: #FF9500;
+  --system-red: #FF3B30;
+  --system-teal: #30B0C7;
+  --label-primary: #000000;
+  --label-secondary: rgba(60, 60, 67, 0.6);
+  --label-tertiary: rgba(60, 60, 67, 0.3);
+  --fill-secondary: rgba(118, 118, 128, 0.12);
+  --fill-tertiary: rgba(118, 118, 128, 0.08);
+  --separator-ios: rgba(60, 60, 67, 0.18);
+
+  /* Brand tint */
+  --brand-accent: #2DD4A8;
+  --color-primary: var(--system-blue);
+  --color-primary-hover: #006EDB;
+  --color-primary-bg: rgba(0, 122, 255, 0.1);
+  --color-primary-soft: rgba(0, 122, 255, 0.1);
 
   /* Accent / status */
-  --color-coral: #ff6b6b;      /* today / focus / calendar highlight */
-  --color-danger: #ef4444;     /* 唯一红色 — delete / clear / destructive */
+  --color-coral: var(--system-orange);
+  --color-danger: var(--system-red);
 
   /* Status — 饮水组件 (drinking / idle / healthy) */
-  --status-drink: #5dade2;
-  --status-drink-dark: #3498db;
-  --status-drink-soft: rgba(93, 173, 226, 0.12);
-  --status-idle: #f0c929;
-  --status-idle-dark: #d4b218;
-  --status-idle-soft: rgba(240, 201, 41, 0.16);
+  --status-drink: #32ADE6;
+  --status-drink-dark: #007AFF;
+  --status-drink-soft: rgba(50, 173, 230, 0.12);
+  --status-idle: #FFCC00;
+  --status-idle-dark: #D4A900;
+  --status-idle-soft: rgba(255, 204, 0, 0.16);
 
-  /* Ink — 墨水文字 */
-  --color-ink: #1F2430;
-  --color-ink-2: #6B7280;
-  --color-ink-3: #9CA3AF;
+  /* Labels */
+  --color-ink: var(--label-primary);
+  --color-ink-2: var(--label-secondary);
+  --color-ink-3: #8E8E93;
 
-  /* Surfaces — 纸感 */
-  --color-bg: #F8F9FA;
+  /* Grouped surfaces */
+  --color-bg: #F2F2F7;
   --color-surface: #FFFFFF;
-  --color-paper: #FDFCF9;
-  --color-surface-soft: #ecf0ee;   /* sidebar */
-  --color-border: #E5E7EB;
-  --color-line: #E7E3DC;
+  --color-paper: #FFFFFF;
+  --color-surface-soft: #F2F2F7;
+  --color-border: rgba(60, 60, 67, 0.14);
+  --color-line: rgba(60, 60, 67, 0.16);
 
-  /* Scene — 书桌表面（随天气明暗） */
-  --scene-linen: #F0ECE4;      /* clear desk */
+  /* Workspace canvas */
+  --scene-linen: #EEF4F8;
   --scene-slate: #2E3440;      /* rain / storm */
   --color-wood: #5d4037;
   --color-wood-dark: #3d2b1f;
 
-  /* Radii */
+  /* Concentric radii */
   --radius-sm: 10px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
   --radius-pill: 999px;
 
-  /* Shadows */
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 2px 12px rgba(0, 0, 0, 0.06);
-  --shadow-card: 0 8px 32px rgba(0, 0, 0, 0.10);
-  --shadow-card-hover: 0 12px 40px rgba(0, 0, 0, 0.14);
+  /* Soft depth */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 6px 22px rgba(15, 23, 42, 0.06);
+  --shadow-card: 0 10px 34px rgba(15, 23, 42, 0.08);
+  --shadow-card-hover: 0 16px 44px rgba(15, 23, 42, 0.11);
   --widget-glass-rgb: 255, 255, 255;
-  --widget-glass-alpha: 0.42;
+  --widget-glass-alpha: 0.68;
   --widget-glass-alpha-effective: var(--widget-glass-alpha);
   --widget-glass-bg: rgba(var(--widget-glass-rgb), var(--widget-glass-alpha-effective));
-  --widget-glass-border: rgba(255, 255, 255, 0.34);
-  --widget-glass-shadow: 0 14px 42px rgba(15, 23, 42, 0.06);
-  --widget-glass-shadow-hover: 0 18px 48px rgba(15, 23, 42, 0.08);
-  --shadow-paper: 2px 3px 0 rgba(0, 0, 0, 0.08), 8px 12px 24px rgba(0, 0, 0, 0.18);
-  --shadow-pop: 0 4px 20px rgba(0, 0, 0, 0.15);
+  --widget-glass-border: rgba(255, 255, 255, 0.62);
+  --widget-glass-shadow: 0 12px 34px rgba(15, 23, 42, 0.075);
+  --widget-glass-shadow-hover: 0 18px 48px rgba(15, 23, 42, 0.11);
+  --shadow-paper: 0 10px 28px rgba(15, 23, 42, 0.12);
+  --shadow-pop: 0 14px 44px rgba(15, 23, 42, 0.18);
 
   /* Focus */
-  --focus-ring: 0 0 0 1px rgba(45, 212, 168, 0.28), 0 0 0 3px rgba(45, 212, 168, 0.1);
+  --focus-ring: 0 0 0 1px rgba(0, 122, 255, 0.48), 0 0 0 4px rgba(0, 122, 255, 0.13);
 
   /* Layout */
-  --sidebar-width: 220px;
+  --sidebar-width: 236px;
   --workspace-min-width: 1200px;
   --workspace-min-height: 720px;
-  --transition: 0.2s ease;
+  --transition: 0.2s cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-ios: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-ios-out: cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* Fonts */
-  --font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
-  --font-mono: 'SF Mono', 'Consolas', 'Monaco', monospace;
+  /* SF system typography */
+  --font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC', 'Helvetica Neue', sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Helvetica Neue', sans-serif;
+  --font-mono: 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
 
   /* 兼容旧 token 名（迁移中保留） */
   --color-text: var(--color-ink);
@@ -80,29 +97,45 @@
 
 /* === Dark theme === */
 html.dark {
-  --color-primary-soft: rgba(45, 212, 168, 0.18);
-  --color-bg: #171A1F;
-  --color-surface: #1E2228;
-  --color-paper: #22262E;
-  --color-surface-soft: #1B1E24;
-  --color-border: #2A2F38;
-  --color-line: #2A2F38;
-  --color-ink: #E6E9EE;
-  --color-ink-2: #A0A7B4;
-  --color-ink-3: #6B7280;
-  --status-drink: #6cb6e8;
-  --status-drink-dark: #4a9fdc;
-  --status-idle: #f2cd3c;
-  --status-idle-dark: #d9b81f;
-  --shadow-card: 0 8px 32px rgba(0, 0, 0, 0.45);
-  --shadow-card-hover: 0 12px 40px rgba(0, 0, 0, 0.5);
-  --widget-glass-rgb: 30, 34, 40;
-  --widget-glass-alpha-effective: calc(var(--widget-glass-alpha) + 0.14);
+  --system-blue: #0A84FF;
+  --system-green: #30D158;
+  --system-orange: #FF9F0A;
+  --system-red: #FF453A;
+  --system-teal: #40C8E0;
+  --label-primary: #FFFFFF;
+  --label-secondary: rgba(235, 235, 245, 0.62);
+  --label-tertiary: rgba(235, 235, 245, 0.3);
+  --fill-secondary: rgba(118, 118, 128, 0.24);
+  --fill-tertiary: rgba(118, 118, 128, 0.16);
+  --separator-ios: rgba(84, 84, 88, 0.6);
+  --color-primary: var(--system-blue);
+  --color-primary-hover: #409CFF;
+  --color-primary-bg: rgba(10, 132, 255, 0.16);
+  --color-primary-soft: rgba(10, 132, 255, 0.17);
+  --color-bg: #000000;
+  --color-surface: #1C1C1E;
+  --color-paper: #1C1C1E;
+  --color-surface-soft: #1C1C1E;
+  --color-border: rgba(84, 84, 88, 0.52);
+  --color-line: rgba(84, 84, 88, 0.58);
+  --color-ink: var(--label-primary);
+  --color-ink-2: var(--label-secondary);
+  --color-ink-3: #8E8E93;
+  --color-danger: var(--system-red);
+  --color-coral: var(--system-orange);
+  --status-drink: #64D2FF;
+  --status-drink-dark: #0A84FF;
+  --status-idle: #FFD60A;
+  --status-idle-dark: #D4B600;
+  --shadow-card: 0 10px 34px rgba(0, 0, 0, 0.46);
+  --shadow-card-hover: 0 16px 44px rgba(0, 0, 0, 0.52);
+  --widget-glass-rgb: 28, 28, 30;
+  --widget-glass-alpha-effective: calc(var(--widget-glass-alpha) + 0.2);
   --widget-glass-bg: rgba(var(--widget-glass-rgb), var(--widget-glass-alpha-effective));
-  --widget-glass-border: rgba(255, 255, 255, 0.1);
+  --widget-glass-border: rgba(255, 255, 255, 0.11);
   --widget-glass-shadow: 0 14px 42px rgba(0, 0, 0, 0.34);
   --widget-glass-shadow-hover: 0 18px 48px rgba(0, 0, 0, 0.4);
-  --shadow-paper: 2px 3px 0 rgba(0, 0, 0, 0.5), 8px 12px 24px rgba(0, 0, 0, 0.5);
+  --shadow-paper: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 
 /* === Reset === */
@@ -117,13 +150,15 @@ html.dark {
 html, body {
   height: 100%;
   font-family: var(--font-family);
-  font-size: 15px;
+  font-size: 16px;
+  line-height: 1.47;
   color: var(--color-text);
   background: var(--color-bg);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
   text-rendering: optimizeLegibility;
+  font-optical-sizing: auto;
 }
 
 button,
@@ -446,5 +481,914 @@ html.dark .widget-card:hover {
 @media (max-width: 640px) {
   .app-sidebar {
     width: 72px;
+  }
+}
+
+/* === iOS native polish layer === */
+:root {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  color: var(--color-ink);
+  background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+button,
+.ui-button,
+.ui-input,
+select,
+input,
+textarea {
+  font-family: var(--font-family);
+}
+
+button {
+  transition:
+    background-color 160ms var(--ease-ios),
+    border-color 160ms var(--ease-ios),
+    color 160ms var(--ease-ios),
+    box-shadow 180ms var(--ease-ios),
+    transform 100ms var(--ease-ios-out),
+    opacity 160ms var(--ease-ios);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--system-blue) 24%, transparent);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  background: color-mix(in srgb, var(--color-ink-3) 48%, transparent);
+  background-clip: padding-box;
+}
+
+.app-layout {
+  background: var(--color-bg);
+}
+
+.app-body {
+  background: var(--color-bg);
+}
+
+.ios-page-enter-active,
+.ios-page-leave-active {
+  transition:
+    opacity 180ms var(--ease-ios),
+    transform 220ms var(--ease-ios-out);
+}
+
+.ios-page-enter-from {
+  opacity: 0;
+  transform: translateY(8px) scale(0.995);
+}
+
+.ios-page-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.998);
+}
+
+/* Sidebar: grouped iOS navigation material */
+body .app-sidebar {
+  width: var(--sidebar-width);
+  border-right-color: var(--separator-ios);
+  background: color-mix(in srgb, var(--color-surface-soft) 82%, var(--color-surface));
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+}
+
+body .app-sidebar .sidebar-brand {
+  padding: calc(20px + env(safe-area-inset-top)) 16px 14px;
+}
+
+body .app-sidebar .brand-mark {
+  filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.1));
+}
+
+body .app-sidebar .brand-word {
+  font-family: var(--font-display);
+  font-size: 1.33rem;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+body .app-sidebar .brand-tagline {
+  color: var(--color-ink-3);
+  font-size: 0.56rem;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+}
+
+body .app-sidebar .sidebar-section-label {
+  padding: 0 13px 7px;
+  color: var(--color-ink-3);
+  font-size: 0.69rem;
+  font-weight: 560;
+}
+
+body .app-sidebar .sidebar-project-group,
+body .app-sidebar .sidebar-nav-card {
+  border: 1px solid color-mix(in srgb, var(--color-border) 74%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.025),
+    0 8px 24px rgba(15, 23, 42, 0.035);
+}
+
+body .app-sidebar .sidebar-current-project,
+body .app-sidebar .sidebar-menu-item {
+  min-height: 48px;
+  border-radius: 11px;
+}
+
+body .app-sidebar .sidebar-current-project {
+  min-height: 56px;
+}
+
+body .app-sidebar .sidebar-menu-item:hover {
+  background: var(--fill-secondary);
+}
+
+body .app-sidebar .sidebar-menu-item.active {
+  background: var(--color-primary-soft);
+}
+
+body .app-sidebar .menu-icon {
+  color: var(--color-ink-2);
+}
+
+body .app-sidebar .sidebar-menu-item.active .menu-icon {
+  color: var(--color-primary);
+}
+
+body .app-sidebar .menu-label {
+  color: var(--color-ink);
+  font-size: 0.9rem;
+  font-weight: 510;
+}
+
+body .app-sidebar .theme-current {
+  color: var(--color-ink-3);
+  font-size: 0.7rem;
+}
+
+body .app-sidebar .sidebar-page-link + .sidebar-page-link {
+  border-top-color: var(--color-line);
+}
+
+body .app-sidebar .sidebar-collapse-btn {
+  width: 22px;
+  border-color: var(--separator-ios);
+  border-radius: 0 12px 12px 0;
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
+body .app-sidebar .sidebar-collapse-btn::after {
+  content: "";
+  position: absolute;
+  inset: -8px -11px;
+}
+
+/* Native controls */
+body .ui-button {
+  min-height: 44px;
+  padding-inline: 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill-secondary);
+  color: var(--color-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+body .ui-button:hover {
+  background: color-mix(in srgb, var(--fill-secondary) 70%, var(--color-surface));
+  color: var(--color-primary);
+}
+
+body .ui-button-primary {
+  background: var(--color-primary);
+  color: #FFFFFF;
+}
+
+body .ui-button-primary:hover {
+  background: var(--color-primary-hover);
+  color: #FFFFFF;
+}
+
+body .ui-button-danger {
+  background: var(--color-danger);
+  color: #FFFFFF;
+}
+
+body .ui-button-small {
+  min-height: 36px;
+  padding-inline: 12px;
+  font-size: 0.72rem;
+}
+
+body .ui-input {
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill-tertiary);
+  font-size: 0.9rem;
+}
+
+body .ui-input:focus {
+  background: var(--color-surface);
+  box-shadow: var(--focus-ring);
+}
+
+body .ui-switch {
+  width: 51px;
+  height: 31px;
+  background: var(--fill-secondary);
+}
+
+body .ui-switch::after {
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  box-shadow: 0 2px 7px rgba(15, 23, 42, 0.22);
+  transition:
+    transform 220ms var(--ease-ios-out),
+    background-color 160ms var(--ease-ios);
+}
+
+body .ui-switch[aria-checked="true"] {
+  background: var(--system-green);
+}
+
+body .ui-switch[aria-checked="true"]::after {
+  transform: translateX(20px);
+}
+
+body .field-shell:focus-within {
+  border-color: color-mix(in srgb, var(--system-blue) 45%, transparent);
+  box-shadow: var(--focus-ring);
+}
+
+/* Dialogs, menus, and feedback */
+body .ui-dialog-backdrop {
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.28);
+  -webkit-backdrop-filter: blur(18px) saturate(120%);
+  backdrop-filter: blur(18px) saturate(120%);
+}
+
+body .ui-dialog-panel {
+  max-height: min(82dvh, 760px);
+  border: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--color-surface) 98%, transparent);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.28);
+  -webkit-backdrop-filter: blur(32px) saturate(150%);
+  backdrop-filter: blur(32px) saturate(150%);
+}
+
+body .ui-dialog-head {
+  min-height: 58px;
+  padding-inline: 20px;
+  border-bottom-color: var(--separator-ios);
+}
+
+body .ui-dialog-head h2 {
+  font-family: var(--font-display);
+  font-size: 1.06rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+body .ui-dialog-close {
+  width: 36px;
+  height: 36px;
+  background: var(--fill-secondary);
+  color: var(--color-ink-2);
+}
+
+body .ui-dialog-body {
+  padding: 20px;
+}
+
+body .ui-dialog-footer {
+  gap: 9px;
+  padding: 13px 20px calc(13px + env(safe-area-inset-bottom));
+  border-top-color: var(--separator-ios);
+}
+
+body .toast-item {
+  min-height: 46px;
+  padding: 10px 15px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 66%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  box-shadow: 0 14px 40px rgba(15, 23, 42, 0.16);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  font-size: 0.8rem;
+}
+
+body .context-menu {
+  min-width: 148px;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 68%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  box-shadow: 0 16px 44px rgba(15, 23, 42, 0.18);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+}
+
+body .confirm-message {
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+/* Shared workspace */
+body .calendar-scene {
+  background-color: var(--scene-linen) !important;
+  background-image:
+    radial-gradient(circle at 12% 4%, rgba(0, 122, 255, 0.12), transparent 32%),
+    radial-gradient(circle at 78% 8%, rgba(48, 176, 199, 0.11), transparent 30%),
+    radial-gradient(circle at 65% 88%, rgba(255, 149, 0, 0.07), transparent 34%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.66), rgba(242, 242, 247, 0.3)) !important;
+  background-size: auto !important;
+}
+
+html.dark body .calendar-scene {
+  background-color: #000000 !important;
+  background-image:
+    radial-gradient(circle at 12% 4%, rgba(10, 132, 255, 0.18), transparent 34%),
+    radial-gradient(circle at 78% 8%, rgba(64, 200, 224, 0.12), transparent 30%),
+    radial-gradient(circle at 65% 88%, rgba(255, 159, 10, 0.07), transparent 34%),
+    linear-gradient(145deg, #111214, #000000) !important;
+}
+
+body .calendar-scene.wx-clear {
+  background:
+    radial-gradient(circle at 10% 4%, rgba(0, 122, 255, 0.15), transparent 34%),
+    radial-gradient(circle at 82% 8%, rgba(255, 204, 0, 0.11), transparent 32%),
+    linear-gradient(155deg, #F7F9FC 0%, #EEF3F8 52%, #E8EEF5 100%) !important;
+  box-shadow: none;
+}
+
+body .calendar-scene.wx-cloudy {
+  background:
+    radial-gradient(circle at 18% 8%, rgba(255, 255, 255, 0.82), transparent 35%),
+    radial-gradient(circle at 76% 18%, rgba(0, 122, 255, 0.07), transparent 32%),
+    linear-gradient(160deg, #EEF0F3, #E4E7EB) !important;
+  box-shadow: none;
+}
+
+body .calendar-scene.wx-fog {
+  background:
+    radial-gradient(circle at 25% 12%, rgba(255, 255, 255, 0.88), transparent 40%),
+    linear-gradient(160deg, #E8EBEE, #DDE2E7) !important;
+  box-shadow: none;
+}
+
+body .calendar-scene.wx-drizzle,
+body .calendar-scene.wx-rain {
+  background:
+    radial-gradient(circle at 16% 6%, rgba(255, 255, 255, 0.12), transparent 34%),
+    linear-gradient(160deg, #7E8C9D, #536174) !important;
+  box-shadow: none;
+}
+
+body .calendar-scene.wx-snow {
+  background:
+    radial-gradient(circle at 18% 8%, rgba(255, 255, 255, 0.66), transparent 38%),
+    linear-gradient(160deg, #F4F6F8, #DDE4EB) !important;
+  box-shadow: none;
+}
+
+body .calendar-scene.wx-storm {
+  background:
+    radial-gradient(circle at 18% 6%, rgba(100, 210, 255, 0.1), transparent 34%),
+    linear-gradient(160deg, #20262F, #101419) !important;
+  box-shadow: none;
+  animation: none;
+}
+
+body .widget-card {
+  border-radius: 22px;
+  border-color: color-mix(in srgb, var(--widget-glass-border) 72%, var(--color-border));
+  box-shadow: var(--widget-glass-shadow);
+  -webkit-backdrop-filter: blur(26px) saturate(155%);
+  backdrop-filter: blur(26px) saturate(155%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body .widget-card {
+    transition:
+      transform 220ms var(--ease-ios-out),
+      box-shadow 220ms var(--ease-ios),
+      border-color 180ms var(--ease-ios);
+  }
+
+  body .widget-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+body .widget-wrapper.is-active > * {
+  outline: 2px solid color-mix(in srgb, var(--system-blue) 62%, transparent);
+  outline-offset: 3px;
+}
+
+body .widget-wrapper.is-overlapping > * {
+  outline: none !important;
+}
+
+body .widget-menu-item {
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+}
+
+body .add-widget-btn {
+  top: 14px;
+  right: 16px;
+  width: 44px;
+  height: 44px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 76%, transparent);
+  color: var(--color-primary);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  font-size: 1.35rem;
+}
+
+body .add-widget-btn:hover {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  transform: scale(1.04);
+}
+
+body .collision-warning {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--system-orange) 88%, #FFFFFF);
+  color: #FFFFFF;
+  box-shadow: 0 8px 22px rgba(255, 149, 0, 0.24);
+}
+
+body .pen-svg {
+  display: none;
+}
+
+/* Todo, settings, and diary share one native page rhythm */
+body .todo-page,
+body .settings-page,
+body .diary-page {
+  font-family: var(--font-family);
+}
+
+body .todo-page :is(h1, h2, h3),
+body .settings-page :is(h1, h2, h3),
+body .diary-page :is(h1, h2, h3) {
+  font-family: var(--font-display);
+}
+
+body .todo-page .todo-quick-capture,
+body .todo-page .todo-scope-rail,
+body .todo-page .todo-board,
+body .todo-page .todo-detail-pane,
+body .settings-page .settings-nav,
+body .settings-page .settings-card,
+body .diary-page .diary-card {
+  border-radius: 20px;
+}
+
+body .todo-page .todo-quick-capture,
+body .todo-page .todo-scope-rail,
+body .todo-page .todo-board,
+body .todo-page .todo-detail-pane,
+body .settings-page .settings-nav,
+body .settings-page .settings-card,
+body .diary-page .diary-card {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.025),
+    0 10px 30px rgba(15, 23, 42, 0.04);
+}
+
+body .todo-page .todo-capture-plus,
+body .todo-page .todo-add-task-btn {
+  color: #FFFFFF;
+}
+
+body .todo-page .todo-detail-form > footer button.primary,
+body .settings-page .settings-primary {
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: #FFFFFF;
+}
+
+body .settings-page .settings-primary:hover,
+body .todo-page .todo-detail-form > footer button.primary:hover {
+  background: var(--color-primary-hover);
+  color: #FFFFFF;
+}
+
+body .settings-page .settings-switch {
+  width: 51px;
+  height: 31px;
+  flex-basis: 51px;
+  background: var(--fill-secondary);
+}
+
+body .settings-page .settings-switch i {
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+}
+
+body .settings-page .settings-switch[aria-checked="true"] {
+  background: var(--system-green);
+}
+
+body .settings-page .settings-switch[aria-checked="true"] i {
+  transform: translateX(20px);
+}
+
+body .settings-page .settings-back,
+body .settings-page .settings-primary,
+body .settings-page .settings-action-row button,
+body .settings-page .settings-small-button,
+body .settings-page .settings-wide-button,
+body .settings-page .settings-danger-card > button {
+  min-height: 44px;
+  border-radius: 999px;
+}
+
+body .settings-page .settings-auth-links button,
+body .settings-page .settings-text-action {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+body .settings-page .settings-auth-form input {
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill-tertiary);
+  font-size: 0.88rem;
+}
+
+body .settings-page .settings-auth-form input:focus {
+  background: var(--color-surface);
+  box-shadow: var(--focus-ring);
+}
+
+/* Journal */
+body .diary-page {
+  background: var(--color-bg);
+}
+
+body .diary-page .diary-library {
+  border-right-color: var(--separator-ios);
+  background: color-mix(in srgb, var(--color-bg) 88%, var(--color-surface));
+}
+
+body .diary-page .diary-library-header {
+  padding: calc(24px + env(safe-area-inset-top)) 17px 15px;
+}
+
+body .diary-page .diary-library-header h1 {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+body .diary-page .diary-new-button {
+  width: 44px;
+  height: 44px;
+  background: var(--color-primary);
+  box-shadow: 0 8px 22px rgba(0, 122, 255, 0.24);
+}
+
+body .diary-page .diary-project-strip,
+body .diary-page .diary-widget-select,
+body .diary-page .diary-search {
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill-tertiary);
+}
+
+body .diary-page .diary-search {
+  min-height: 42px;
+}
+
+body .diary-page .diary-list-tabs {
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--fill-secondary);
+}
+
+body .diary-page .diary-list-tabs button {
+  min-height: 32px;
+  border-radius: 8px;
+}
+
+body .diary-page .diary-entry-row {
+  min-height: 68px;
+  border: 0;
+  border-radius: 14px;
+}
+
+body .diary-page .diary-entry-row:hover {
+  background: var(--fill-tertiary);
+}
+
+body .diary-page .diary-entry-row.active {
+  border: 1px solid color-mix(in srgb, var(--system-blue) 20%, transparent);
+  background: var(--color-surface);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.055);
+}
+
+body .diary-page .diary-entry-day strong,
+body .diary-page .diary-stats strong,
+body .diary-page .diary-memory-card > button span {
+  font-family: var(--font-display);
+}
+
+body .diary-page .diary-entry-title b {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+body .diary-page .diary-editor-bar {
+  min-height: calc(54px + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  border-bottom-color: var(--separator-ios);
+  background: color-mix(in srgb, var(--color-bg) 78%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+
+body .diary-page .diary-date-line button,
+body .diary-page .diary-editor-actions button {
+  min-height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 0.72rem;
+  font-weight: 520;
+}
+
+body .diary-page .diary-date-line button:hover,
+body .diary-page .diary-editor-actions button:hover {
+  background: var(--fill-secondary);
+}
+
+body .diary-page .diary-paper-stage {
+  padding: 20px clamp(16px, 3.7vw, 52px) 42px;
+  background:
+    radial-gradient(circle at 18% 0%, rgba(0, 122, 255, 0.055), transparent 32%),
+    var(--color-bg);
+}
+
+body .diary-page .diary-paper {
+  width: min(760px, 100%);
+  min-height: calc(100vh - 140px);
+  padding: clamp(28px, 4vw, 48px) clamp(28px, 5vw, 64px) 22px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 76%, transparent);
+  border-radius: 24px;
+  background: var(--color-surface);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.025),
+    0 18px 52px rgba(15, 23, 42, 0.08);
+}
+
+body .diary-page .diary-title-row {
+  padding-bottom: 14px;
+  border-bottom-color: var(--separator-ios);
+}
+
+body .diary-page .diary-title-row input {
+  font-family: var(--font-display);
+  font-size: clamp(1.85rem, 3.2vw, 2.55rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+body .diary-page .diary-favorite-button {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: var(--fill-tertiary);
+}
+
+body .diary-page .diary-mood {
+  min-height: 36px;
+  padding-inline: 10px;
+  border: 0;
+  background: var(--fill-tertiary);
+}
+
+body .diary-page .diary-mood:hover,
+body .diary-page .diary-mood.selected {
+  background: color-mix(in srgb, var(--mood-tone) 14%, var(--color-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mood-tone) 34%, transparent);
+}
+
+body .diary-page .diary-format-bar {
+  gap: 3px;
+  padding: 8px 0;
+  border-bottom-color: var(--separator-ios);
+}
+
+body .diary-page .diary-format-bar button {
+  min-width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--color-primary);
+}
+
+body .diary-page .diary-content-input,
+body .diary-page .diary-preview {
+  font-family: var(--font-family);
+  font-size: 1.06rem;
+  line-height: 1.72;
+  letter-spacing: -0.006em;
+}
+
+body .diary-page .diary-content-input {
+  padding-top: 20px;
+}
+
+body .diary-page .diary-paper-footer {
+  border-top-color: var(--separator-ios);
+  font-size: 0.67rem;
+}
+
+body .diary-page .diary-paper-footer button {
+  min-height: 34px;
+  padding-inline: 8px;
+  font-size: 0.7rem;
+}
+
+body .diary-page .diary-insights {
+  border-left-color: var(--separator-ios);
+  background: color-mix(in srgb, var(--color-bg) 90%, var(--color-surface));
+}
+
+body .diary-page .diary-card {
+  border: 0;
+  border-radius: 18px;
+  background: var(--color-surface);
+}
+
+body .diary-page .diary-calendar-head button {
+  width: 34px;
+  height: 34px;
+  background: var(--fill-tertiary);
+  color: var(--color-primary);
+}
+
+body .diary-page .diary-calendar-day {
+  min-height: 30px;
+  border: 0;
+  border-radius: 9px;
+  font-size: 0.65rem;
+}
+
+body .diary-page .diary-calendar-day.selected {
+  background: var(--color-primary);
+  color: #FFFFFF;
+  box-shadow: 0 5px 12px rgba(0, 122, 255, 0.22);
+}
+
+body .diary-page .diary-calendar-day.selected i {
+  background: #FFFFFF;
+}
+
+body .diary-page .diary-stats {
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill-secondary);
+}
+
+body .diary-page .diary-stats div {
+  background: var(--color-surface);
+}
+
+body .diary-page .diary-detail-field > input {
+  min-height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill-tertiary);
+  font-size: 0.72rem;
+}
+
+body .diary-page .diary-weather-row button {
+  width: 36px;
+  height: 36px;
+}
+
+body .diary-page .diary-prompt-card > button {
+  min-height: 34px;
+  padding-inline: 10px;
+  border-radius: 999px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 0.68rem;
+}
+
+html.dark body .diary-page .diary-paper {
+  background: var(--color-surface);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  body .app-sidebar,
+  body .ui-dialog-panel,
+  body .toast-item,
+  body .diary-page .diary-editor-bar,
+  body .add-widget-btn {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ios-page-enter-active,
+  .ios-page-leave-active,
+  button {
+    transition-duration: 0.01ms !important;
+  }
+
+  .ios-page-enter-from,
+  .ios-page-leave-to,
+  button:active:not(:disabled),
+  body .widget-card:hover {
+    transform: none !important;
+  }
+}
+
+@media (max-width: 900px) {
+  body .app-sidebar {
+    box-shadow: 18px 0 54px rgba(15, 23, 42, 0.18);
+  }
+
+  body .settings-page .settings-auth-links button,
+  body .settings-page .settings-text-action {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (max-width: 640px) {
+  body .ui-dialog-panel {
+    max-width: calc(100vw - 20px);
+    border-radius: 24px;
+  }
+
+  body .context-menu {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  body .diary-page .diary-mood {
+    min-height: 44px;
+  }
+
+  body .diary-page .diary-format-bar button,
+  body .diary-page .diary-editor-actions button,
+  body .diary-page .diary-date-line button {
+    min-height: 44px;
+  }
+
+  body .diary-page .diary-calendar-day {
+    min-height: 36px;
   }
 }

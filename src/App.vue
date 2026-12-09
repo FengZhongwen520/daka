@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, ref, provide, onMounted } from 'vue'
+import { computed, defineAsyncComponent, ref, provide, onMounted } from 'vue'
 import AppSidebar from './components/AppSidebar.vue'
 import AppCalendar from './components/AppContent.vue'
 import FeedbackHost from './components/common/FeedbackHost.vue'
@@ -16,6 +16,12 @@ const showModal = ref(false)
 const modalMode = ref<'add' | 'edit'>('add')
 const editingProjectId = ref<number | null>(null)
 const showWelcome = ref(false)
+const currentPageComponent = computed(() => {
+  if (activePage.value === 'settings') return SettingsPage
+  if (activePage.value === 'todo') return TodoPage
+  if (activePage.value === 'diary') return DiaryPage
+  return AppCalendar
+})
 
 function openAddModal() {
   modalMode.value = 'add'
@@ -50,10 +56,9 @@ onMounted(() => {
   <div class="app-layout">
     <div class="app-body">
       <AppSidebar />
-      <SettingsPage v-if="activePage === 'settings'" />
-      <TodoPage v-else-if="activePage === 'todo'" />
-      <DiaryPage v-else-if="activePage === 'diary'" />
-      <AppCalendar v-else />
+      <Transition name="ios-page" mode="out-in">
+        <component :is="currentPageComponent" />
+      </Transition>
     </div>
     <AppModal v-if="showModal" />
   </div>
