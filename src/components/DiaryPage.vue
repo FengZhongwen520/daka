@@ -1952,30 +1952,30 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    padding: calc(12px + env(safe-area-inset-top)) 16px 4px;
+    padding: calc(20px + env(safe-area-inset-top)) 16px 12px;
   }
 
   .diary-mobile-titlebar > div {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 5px;
   }
 
   .diary-mobile-titlebar > div > span {
     color: var(--color-primary);
-    font: 700 0.58rem/1 var(--font-mono);
-    letter-spacing: 0.13em;
+    font: 720 0.72rem/1.2 var(--font-mono);
+    letter-spacing: 0.045em;
   }
 
   .diary-mobile-titlebar h1 {
     margin: 0;
     color: var(--color-ink);
     font-family: var(--font-display);
-    font-size: 2rem;
-    font-weight: 730;
-    letter-spacing: -0.04em;
-    line-height: 1.06;
+    font-size: 2.125rem;
+    font-weight: 760;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
   }
 
   .diary-editor-bar {

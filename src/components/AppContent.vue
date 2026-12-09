@@ -658,6 +658,21 @@ watch(weatherWallpaper, async (on) => {
     </div>
 
     <section v-else-if="isCompactWorkspace" class="mobile-workspace">
+      <div class="mobile-workspace-intro">
+        <div>
+          <span>YOUR DESK</span>
+          <h1>我的工作台</h1>
+        </div>
+        <button
+          v-if="!mobileManageMode"
+          type="button"
+          class="mobile-manage-button"
+          @click="mobileManageMode = true"
+        >
+          整理
+        </button>
+      </div>
+
       <header class="mobile-workspace-header">
         <button
           type="button"
@@ -685,21 +700,6 @@ watch(weatherWallpaper, async (on) => {
           ＋
         </button>
       </header>
-
-      <div class="mobile-workspace-intro">
-        <div>
-          <span>YOUR DESK</span>
-          <h1>我的工作台</h1>
-        </div>
-        <button
-          v-if="!mobileManageMode"
-          type="button"
-          class="mobile-manage-button"
-          @click="mobileManageMode = true"
-        >
-          整理
-        </button>
-      </div>
 
       <div v-if="mobileManageMode" class="mobile-layout-hint">
         <span>
@@ -1286,8 +1286,8 @@ html.dark .gallery-icon {
     min-height: 100%;
     display: block;
     padding:
-      calc(14px + env(safe-area-inset-top))
-      14px
+      0
+      16px
       calc(94px + env(safe-area-inset-bottom));
     background:
       radial-gradient(circle at 8% 0%, color-mix(in srgb, var(--color-primary) 10%, transparent), transparent 28%),
@@ -1388,28 +1388,28 @@ html.dark .gallery-icon {
     align-items: flex-end;
     justify-content: space-between;
     gap: 12px;
-    padding: 24px 4px 14px;
+    padding: calc(20px + env(safe-area-inset-top)) 0 12px;
   }
 
   .mobile-workspace-intro > div {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 5px;
   }
 
   .mobile-workspace-intro > div > span {
     color: var(--color-primary);
-    font: 700 0.58rem/1 var(--font-mono);
-    letter-spacing: 0.14em;
+    font: 720 0.72rem/1.2 var(--font-mono);
+    letter-spacing: 0.045em;
   }
 
   .mobile-workspace-intro h1 {
     font-family: var(--font-display);
-    font-size: 2rem;
-    font-weight: 730;
-    letter-spacing: -0.04em;
-    line-height: 1.08;
+    font-size: 2.125rem;
+    font-weight: 760;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
   }
 
   .mobile-manage-button {

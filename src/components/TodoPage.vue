@@ -3371,25 +3371,25 @@ html.dark .todo-page {
     justify-content: space-between;
     gap: 12px;
     flex: 0 0 auto;
-    padding: calc(12px + env(safe-area-inset-top)) 16px 2px;
+    padding: calc(20px + env(safe-area-inset-top)) 16px 12px;
   }
   .todo-mobile-titlebar > div {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 5px;
   }
   .todo-mobile-titlebar > div > span {
     color: var(--color-primary);
-    font: 700 0.58rem/1 var(--font-mono);
-    letter-spacing: 0.13em;
+    font: 720 0.72rem/1.2 var(--font-mono);
+    letter-spacing: 0.045em;
   }
   .todo-mobile-titlebar h1 {
     font-family: var(--font-display);
-    font-size: 2rem;
-    font-weight: 730;
-    letter-spacing: -0.04em;
-    line-height: 1.06;
+    font-size: 2.125rem;
+    font-weight: 760;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
   }
   .todo-mobile-scope-button {
     min-height: 40px;
@@ -3476,7 +3476,7 @@ html.dark .todo-page {
   }
   .todo-overview button strong { font-size: 1.5rem; }
   .todo-quick-capture {
-    margin: 10px 16px;
+    margin: 0 16px 10px;
     min-height: 56px;
     grid-template-columns: 32px minmax(0, 1fr) auto;
     border-radius: 16px;
