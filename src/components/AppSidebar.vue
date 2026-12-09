@@ -50,6 +50,7 @@ const showEmailBinding = ref(false)
 const showPasswordReset = ref(false)
 const showProjectSync = ref(false)
 let weatherTimer: ReturnType<typeof setInterval> | null = null
+let wasNarrowViewport = false
 
 const currentProject = computed(() => projects.value.find(p => p.id === selectedProjectId.value))
 const themeOptions: Array<{
@@ -261,12 +262,21 @@ onMounted(() => {
     if (weatherWallpaper.value) refreshWeather(true)
   }, 10 * 60 * 1000)
   document.addEventListener('click', onDocClick)
+  wasNarrowViewport = window.innerWidth <= 900
+  window.addEventListener('resize', onViewportResize, { passive: true })
 })
 
 onUnmounted(() => {
   if (weatherTimer) clearInterval(weatherTimer)
   document.removeEventListener('click', onDocClick)
+  window.removeEventListener('resize', onViewportResize)
 })
+
+function onViewportResize() {
+  const isNarrowViewport = window.innerWidth <= 900
+  if (isNarrowViewport && !wasNarrowViewport) collapsed.value = true
+  wasNarrowViewport = isNarrowViewport
+}
 
 watch(showModal, async (visible) => {
   if (!visible) await loadProjects()

@@ -581,13 +581,16 @@ watch(weatherWallpaper, async (on) => {
 <style scoped>
 /* 书桌表面：低对比亚麻渐变，让工作区内容成为主体 */
 .calendar-scene {
-  flex: 1; position: relative;
+  flex: none;
+  position: relative;
+  width: max(100%, var(--workspace-min-width));
+  min-height: max(100%, var(--workspace-min-height));
   background-color: #F1ECE2;
   background-image:
     radial-gradient(ellipse at 18% -12%, rgba(255, 255, 255, 0.48) 0%, transparent 48%),
     radial-gradient(ellipse at 82% 110%, rgba(128, 105, 74, 0.045) 0%, transparent 54%),
     linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(238, 231, 218, 0.06) 100%);
-  overflow: hidden; min-height: 500px;
+  overflow: hidden;
   transition: background-color 1.5s ease, box-shadow 1.5s ease;
 }
 .calendar-scene.show-layout-grid::after {
@@ -650,7 +653,7 @@ html.dark .calendar-scene {
 }
 
 .add-widget-btn {
-  position: absolute; top: 8px; right: 8px; z-index: 200;
+  position: fixed; top: 12px; right: 16px; z-index: 200;
   width: 28px; height: 28px; border-radius: 50%;
   border: 1.5px solid rgba(255,255,255,0.4); background: rgba(255,255,255,0.25);
   backdrop-filter: blur(8px); cursor: pointer;
