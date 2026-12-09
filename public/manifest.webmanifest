@@ -7,7 +7,7 @@
   "display": "standalone",
   "display_override": ["standalone", "fullscreen"],
   "background_color": "#F2F2F7",
-  "theme_color": "#007AFF",
+  "theme_color": "#F2F2F7",
   "icons": [
     {
       "src": "./yechao-192.png",

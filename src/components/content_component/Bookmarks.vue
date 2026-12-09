@@ -858,6 +858,7 @@ function nudgeSize(event: KeyboardEvent, axis: ResizeAxis) {
 
     <template v-else-if="!isImport">
       <div v-if="sites.length === 0" class="bm-empty">
+        <span class="bm-empty-status">自建收藏夹为空</span>
         <div class="bm-empty-art" aria-hidden="true">
           <span />
           <span />
@@ -865,11 +866,11 @@ function nudgeSize(event: KeyboardEvent, axis: ResizeAxis) {
         </div>
         <div class="bm-empty-copy">
           <span class="bm-eyebrow">自建快捷导航</span>
-          <h3>从第一张卡片开始</h3>
-          <p>添加你每天都会打开的网站，图标会自动获取。</p>
+          <h3>还没有收藏网站</h3>
+          <p>添加常用网站后，它们会显示在这里。</p>
         </div>
         <button type="button" class="bm-primary-btn" @click="openAddPanel">
-          ＋ 添加网站
+          ＋ 添加第一个网站
         </button>
       </div>
 
@@ -1771,6 +1772,18 @@ function nudgeSize(event: KeyboardEvent, axis: ResizeAxis) {
 .bm-empty {
   flex: 1;
   overflow-y: auto;
+  justify-content: flex-start;
+  padding-top: 22px;
+}
+
+.bm-empty-status {
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-primary) 9%, var(--color-surface));
+  color: var(--color-primary-hover);
+  font-size: 0.6rem;
+  font-weight: 680;
 }
 
 .bm-empty-art {

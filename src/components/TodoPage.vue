@@ -1012,26 +1012,6 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-function onMobileTab(tab: 'all' | 'today' | 'timeline' | 'quadrants' | 'lists') {
-  keepPageAnchored()
-  if (tab === 'lists') {
-    mobileScopeOpen.value = !mobileScopeOpen.value
-    return
-  }
-  mobileScopeOpen.value = false
-  if (tab === 'all') {
-    setScope('all')
-    viewMode.value = 'list'
-  } else if (tab === 'today') {
-    setScope('today')
-    viewMode.value = 'list'
-  } else if (tab === 'timeline') {
-    viewMode.value = 'timeline'
-  } else {
-    viewMode.value = 'quadrants'
-  }
-}
-
 function keepPageAnchored() {
   if (pageRef.value) pageRef.value.scrollTop = 0
 }
@@ -1072,6 +1052,19 @@ onUnmounted(() => {
     :class="{ 'has-detail': !!selectedTask }"
     @focusin="keepPageAnchored"
   >
+    <header class="todo-mobile-titlebar">
+      <div>
+        <span>PLANNER</span>
+        <h1>待办</h1>
+      </div>
+      <button type="button" class="todo-mobile-scope-button" @click="mobileScopeOpen = true">
+        清单与筛选
+        <svg class="todo-scope-chevron" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="m5.5 7.75 4.5 4.5 4.5-4.5" />
+        </svg>
+      </button>
+    </header>
+
     <form class="todo-quick-capture" @submit.prevent="createTask">
       <span class="todo-capture-plus" aria-hidden="true">＋</span>
       <input
@@ -1597,64 +1590,6 @@ onUnmounted(() => {
       aria-label="关闭任务详情"
       @click="closeDetail"
     />
-
-    <nav class="todo-ios-tabbar" aria-label="待办导航">
-      <button
-        type="button"
-        :class="{ active: activeScope === 'all' && viewMode === 'list' }"
-        :aria-current="activeScope === 'all' && viewMode === 'list' ? 'page' : undefined"
-        @click="onMobileTab('all')"
-      >
-        <span class="ios-tab-symbol" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16" /></svg>
-        </span>
-        <span>待办</span>
-      </button>
-      <button
-        type="button"
-        :class="{ active: activeScope === 'today' && viewMode === 'list' }"
-        :aria-current="activeScope === 'today' && viewMode === 'list' ? 'page' : undefined"
-        @click="onMobileTab('today')"
-      >
-        <span class="ios-tab-symbol" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="3" /><path d="M8 3.5v4M16 3.5v4M4 10h16" /></svg>
-        </span>
-        <span>今天</span>
-      </button>
-      <button
-        type="button"
-        :class="{ active: viewMode === 'timeline' }"
-        :aria-current="viewMode === 'timeline' ? 'page' : undefined"
-        @click="onMobileTab('timeline')"
-      >
-        <span class="ios-tab-symbol" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h9M5 17h12" /><circle cx="18.5" cy="12" r="1.2" /><circle cx="19.5" cy="17" r="1.2" /></svg>
-        </span>
-        <span>时间线</span>
-      </button>
-      <button
-        type="button"
-        :class="{ active: viewMode === 'quadrants' }"
-        :aria-current="viewMode === 'quadrants' ? 'page' : undefined"
-        @click="onMobileTab('quadrants')"
-      >
-        <span class="ios-tab-symbol" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></svg>
-        </span>
-        <span>四象限</span>
-      </button>
-      <button
-        type="button"
-        :class="{ active: mobileScopeOpen || activeScope.startsWith('list:') }"
-        :aria-current="mobileScopeOpen || activeScope.startsWith('list:') ? 'page' : undefined"
-        @click="onMobileTab('lists')"
-      >
-        <span class="ios-tab-symbol" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="5" rx="2" /><rect x="4" y="11.5" width="16" height="3.5" rx="1.7" /><rect x="4" y="17" width="16" height="3.5" rx="1.7" /></svg>
-        </span>
-        <span>清单</span>
-      </button>
-    </nav>
 
     <Teleport to="body">
       <template v-if="quickEditor && quickEditorTask">
@@ -3402,6 +3337,7 @@ html.dark .todo-page {
 .todo-ios-tabbar {
   display: none;
 }
+.todo-mobile-titlebar { display: none; }
 
 @media (max-width: 1260px) {
   .todo-page-body { grid-template-columns: 190px minmax(360px, 1fr) 300px; }
@@ -3428,6 +3364,55 @@ html.dark .todo-page {
   .todo-page {
     position: relative;
     overflow: clip;
+  }
+  .todo-mobile-titlebar {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex: 0 0 auto;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 2px;
+  }
+  .todo-mobile-titlebar > div {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .todo-mobile-titlebar > div > span {
+    color: var(--color-primary);
+    font: 700 0.58rem/1 var(--font-mono);
+    letter-spacing: 0.13em;
+  }
+  .todo-mobile-titlebar h1 {
+    font-family: var(--font-display);
+    font-size: 2rem;
+    font-weight: 730;
+    letter-spacing: -0.04em;
+    line-height: 1.06;
+  }
+  .todo-mobile-scope-button {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--fill-secondary, var(--color-surface-soft));
+    color: var(--color-primary);
+    font: 580 0.74rem var(--font-family);
+  }
+
+  .todo-scope-chevron {
+    width: 17px;
+    height: 17px;
+    flex: 0 0 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .todo-page-header {
     padding: calc(12px + env(safe-area-inset-top)) 16px 10px;
@@ -3491,7 +3476,7 @@ html.dark .todo-page {
   }
   .todo-overview button strong { font-size: 1.5rem; }
   .todo-quick-capture {
-    margin: calc(12px + env(safe-area-inset-top)) 16px 10px;
+    margin: 10px 16px;
     min-height: 56px;
     grid-template-columns: 32px minmax(0, 1fr) auto;
     border-radius: 16px;
@@ -3517,7 +3502,7 @@ html.dark .todo-page {
   }
   .todo-page-body {
     grid-template-columns: 1fr;
-    padding: 0 8px calc(62px + env(safe-area-inset-bottom));
+    padding: 0 8px 10px;
   }
   .todo-scope-rail,
   .todo-board,
@@ -3528,9 +3513,9 @@ html.dark .todo-page {
     position: absolute;
     z-index: 90;
     right: 8px;
-    bottom: calc(62px + env(safe-area-inset-bottom));
+    bottom: calc(78px + env(safe-area-inset-bottom));
     left: 8px;
-    max-height: min(68dvh, 540px);
+    max-height: min(74dvh, 560px);
     padding: 10px;
     display: block;
     opacity: 0;
@@ -3599,7 +3584,10 @@ html.dark .todo-page {
     padding: 0 12px;
     font-size: 0.8rem;
   }
-  .todo-view-tabs { display: none; }
+  .todo-view-tabs {
+    display: inline-flex;
+    flex: 0 0 auto;
+  }
   .todo-bulk-bar {
     min-height: 52px;
     overflow-x: auto;
@@ -3609,22 +3597,17 @@ html.dark .todo-page {
     min-height: 40px;
     font-size: 0.75rem;
   }
-  .todo-page-list { padding: 8px; }
+  .todo-page-list {
+    padding: 8px 8px calc(92px + env(safe-area-inset-bottom));
+  }
   .todo-page-task {
     min-height: 60px;
-    grid-template-columns: 34px 42px minmax(0, 1fr) 72px;
+    grid-template-columns: 42px minmax(0, 1fr) 72px;
     gap: 6px;
     padding: 8px;
   }
   .todo-select-check {
-    width: 34px;
-    min-height: 44px;
-    display: grid;
-    place-items: center;
-  }
-  .todo-select-check input {
-    width: 19px;
-    height: 19px;
+    display: none;
   }
   .todo-page-status {
     width: 40px;
@@ -3658,7 +3641,9 @@ html.dark .todo-page {
   .todo-timeline-columns {
     grid-auto-columns: minmax(220px, 84vw);
   }
-  .todo-wide-timeline { padding: 8px; }
+  .todo-wide-timeline {
+    padding: 8px 8px calc(92px + env(safe-area-inset-bottom));
+  }
   .todo-timeline-card {
     min-height: 48px;
     padding: 10px;
@@ -3669,7 +3654,7 @@ html.dark .todo-page {
     grid-template-rows: none;
     gap: 10px;
     overflow-y: auto;
-    padding: 8px;
+    padding: 8px 8px calc(92px + env(safe-area-inset-bottom));
   }
   .todo-large-quadrant {
     min-height: 230px;
@@ -3700,7 +3685,7 @@ html.dark .todo-page {
     z-index: 95;
     top: auto;
     right: 8px;
-    bottom: 8px;
+    bottom: calc(78px + env(safe-area-inset-bottom));
     left: 8px;
     width: auto;
     height: min(82dvh, 720px);
@@ -3835,11 +3820,12 @@ html.dark .todo-page {
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .todo-page.has-detail .todo-ios-tabbar { display: none; }
   .todo-page.has-detail .todo-page-body {
-    padding-bottom: 8px;
+    padding-bottom: 10px;
   }
-  .todo-page.has-detail .todo-detail-pane { bottom: 8px; }
+  .todo-page.has-detail .todo-detail-pane {
+    bottom: calc(78px + env(safe-area-inset-bottom));
+  }
   .todo-scope-rail button:active,
   .todo-quick-capture button:active,
   .todo-page-task button:active,

@@ -2,6 +2,8 @@
 import { computed, inject, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import {
   activePage,
+  closeMobileSidebar,
+  mobileSidebarOpen,
   openDiaryPage,
   openSettingsPage,
   openTodoPage,
@@ -29,6 +31,7 @@ let weatherTimer: ReturnType<typeof setInterval> | null = null
 let wasNarrowViewport = false
 
 const currentProject = computed(() => projects.value.find(project => project.id === selectedProjectId.value))
+const menuVisible = computed(() => mobileSidebarOpen.value || !collapsed.value)
 
 async function loadProjects() {
   projects.value = await getProjects()
@@ -47,7 +50,7 @@ function toggleModule(name: string) {
 }
 
 function closeOnMobile() {
-  if (window.innerWidth <= 900) collapsed.value = true
+  if (window.innerWidth <= 900) closeMobileSidebar()
 }
 
 function navigateToProject(id: number) {
@@ -179,7 +182,10 @@ watch(showModal, async (visible) => {
 </script>
 
 <template>
-  <aside class="app-sidebar" :class="{ collapsed }">
+  <aside
+    class="app-sidebar"
+    :class="{ collapsed: collapsed && !mobileSidebarOpen, 'is-mobile-open': mobileSidebarOpen }"
+  >
     <div class="sidebar-brand" aria-label="页巢">
       <span class="brand-mark" aria-hidden="true">
         <img src="/yechao-icon.png" alt="" />
@@ -190,7 +196,7 @@ watch(showModal, async (visible) => {
       </span>
     </div>
 
-    <div v-show="!collapsed" class="sidebar-menu">
+    <div v-show="menuVisible" class="sidebar-menu">
       <div class="sidebar-section-label">当前项目</div>
       <div class="sidebar-project-group">
         <button
@@ -212,7 +218,7 @@ watch(showModal, async (visible) => {
             type="button"
             class="sidebar-menu-item project-switch-button"
             :class="{ active: activeModule === 'projects' }"
-            @click="openWorkspace(); toggleModule('projects')"
+            @click="toggleModule('projects')"
           >
             <span class="menu-icon"><SidebarIcon name="projects" /></span>
             <span class="menu-label">项目</span>
@@ -935,14 +941,33 @@ html.dark .app-sidebar {
     position: fixed;
     z-index: 500;
     inset: 0 auto 0 0;
-    width: min(84vw, 300px);
+    width: min(86vw, 320px);
+    pointer-events: none;
+    transform: translateX(-105%);
+    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
     box-shadow: 18px 0 50px rgba(15, 23, 42, 0.16);
   }
   .app-sidebar.collapsed {
-    width: 22px;
+    width: min(86vw, 320px);
     border-right: 0;
     background: transparent;
     box-shadow: none;
+  }
+  .app-sidebar.is-mobile-open,
+  .app-sidebar.is-mobile-open.collapsed {
+    width: min(86vw, 320px);
+    pointer-events: auto;
+    transform: translateX(0);
+    background: var(--color-bg);
+    box-shadow: 18px 0 54px rgba(15, 23, 42, 0.2);
+  }
+  .app-sidebar .sidebar-bubble {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 10px;
+    left: 10px;
+    width: auto;
+    max-height: min(64dvh, 520px);
   }
   .sidebar-brand { padding-top: calc(14px + env(safe-area-inset-top)); }
   .sidebar-menu { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
@@ -950,7 +975,7 @@ html.dark .app-sidebar {
   .menu-label { font-size: 0.94rem; }
   .theme-current { font-size: 0.72rem; }
   .sidebar-current-project { min-height: 48px; }
-  .sidebar-collapse-btn { height: 56px; }
+  .sidebar-collapse-btn { display: none; }
   .project-main { min-height: 44px; }
   .project-icon-action { width: 36px; height: 36px; opacity: 0.72; }
 }

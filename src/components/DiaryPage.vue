@@ -91,6 +91,8 @@ const selectedTag = ref('')
 const previewMode = ref(false)
 const focusMode = ref(false)
 const mobileLibraryOpen = ref(false)
+const mobileInsightsOpen = ref(false)
+const mobileActionsOpen = ref(false)
 const contentInputRef = ref<HTMLTextAreaElement>()
 const monthCursor = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
 
@@ -425,6 +427,27 @@ async function openDate(value: string) {
   monthCursor.value = new Date(parsed.getFullYear(), parsed.getMonth(), 1)
   await loadDate(value)
   mobileLibraryOpen.value = false
+  mobileInsightsOpen.value = false
+  mobileActionsOpen.value = false
+}
+
+function openMobileAction(action: 'preview' | 'focus' | 'insights' | 'export') {
+  mobileActionsOpen.value = false
+  if (action === 'preview') {
+    previewMode.value = !previewMode.value
+    return
+  }
+  if (action === 'focus') {
+    focusMode.value = !focusMode.value
+    mobileInsightsOpen.value = false
+    return
+  }
+  if (action === 'insights') {
+    mobileInsightsOpen.value = true
+    mobileLibraryOpen.value = false
+    return
+  }
+  exportMarkdown()
 }
 
 async function shiftDate(days: number) {
@@ -685,7 +708,11 @@ onBeforeUnmount(() => {
 <template>
   <main
     class="diary-page"
-    :class="{ 'focus-mode': focusMode, 'mobile-library-open': mobileLibraryOpen }"
+    :class="{
+      'focus-mode': focusMode,
+      'mobile-library-open': mobileLibraryOpen,
+      'mobile-insights-open': mobileInsightsOpen,
+    }"
   >
     <aside class="diary-library">
       <header class="diary-library-header">
@@ -788,6 +815,12 @@ onBeforeUnmount(() => {
     </section>
 
     <section v-else class="diary-editor">
+      <header class="diary-mobile-titlebar">
+        <div>
+          <span>PRIVATE JOURNAL</span>
+          <h1>日记</h1>
+        </div>
+      </header>
       <header class="diary-editor-bar">
         <div class="diary-date-line">
           <button
@@ -807,6 +840,23 @@ onBeforeUnmount(() => {
           <button type="button" @click="previewMode = !previewMode">{{ previewMode ? '编辑' : '预览' }}</button>
           <button type="button" @click="focusMode = !focusMode">{{ focusMode ? '退出专注' : '专注' }}</button>
           <button type="button" @click="exportMarkdown">导出</button>
+          <button
+            type="button"
+            class="diary-mobile-more-button"
+            aria-label="更多日记操作"
+            :aria-expanded="mobileActionsOpen"
+            @click="mobileActionsOpen = !mobileActionsOpen"
+          >⋯</button>
+          <div v-if="mobileActionsOpen" class="diary-mobile-actions-menu">
+            <button type="button" @click="openMobileAction('preview')">
+              {{ previewMode ? '返回编辑' : '预览正文' }}
+            </button>
+            <button type="button" @click="openMobileAction('focus')">
+              {{ focusMode ? '退出专注' : '专注写作' }}
+            </button>
+            <button type="button" @click="openMobileAction('insights')">日记信息</button>
+            <button type="button" @click="openMobileAction('export')">导出 Markdown</button>
+          </div>
         </div>
       </header>
 
@@ -969,6 +1019,14 @@ onBeforeUnmount(() => {
         </button>
       </section>
     </aside>
+
+    <button
+      v-if="mobileLibraryOpen || mobileInsightsOpen || mobileActionsOpen"
+      type="button"
+      class="diary-mobile-backdrop"
+      aria-label="关闭面板"
+      @click="mobileLibraryOpen = false; mobileInsightsOpen = false; mobileActionsOpen = false"
+    />
   </main>
 </template>
 
@@ -1303,6 +1361,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   overflow: hidden;
 }
+.diary-mobile-titlebar { display: none; }
 .diary-editor-bar {
   height: 50px;
   flex: none;
@@ -1345,6 +1404,9 @@ onBeforeUnmount(() => {
   font-size: 1rem;
 }
 .diary-mobile-library-button { display: none; }
+.diary-mobile-more-button,
+.diary-mobile-actions-menu,
+.diary-mobile-backdrop { display: none; }
 .diary-date-line button:disabled { opacity: 0.3; cursor: default; }
 .diary-editor-actions { display: flex; align-items: center; gap: 2px; }
 .diary-editor-actions button { padding: 0 8px; }
@@ -1774,7 +1836,7 @@ onBeforeUnmount(() => {
   .diary-page { --diary-library-width: 230px; }
   .diary-library-header { padding: 16px 12px 10px; }
   .diary-library-header h1 { font-size: 1.5rem; }
-  .diary-editor-actions button:nth-of-type(1) { display: none; }
+  .diary-editor-actions > button:nth-of-type(1) { display: none; }
   .diary-paper-stage { padding: 10px 9px 20px; }
   .diary-paper { min-height: calc(100vh - 100px); padding: 23px 20px 17px; }
   .diary-mood small { display: none; }
@@ -1803,6 +1865,329 @@ onBeforeUnmount(() => {
   .diary-editor-bar { height: 46px; padding: 0 10px; }
   .diary-date-line > span { max-width: 130px; }
 }
+
+@media (max-width: 900px) {
+  .diary-page {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    background: var(--color-bg);
+  }
+
+  .diary-library,
+  .diary-insights {
+    position: absolute;
+    z-index: 48;
+    top: 0;
+    bottom: calc(78px + env(safe-area-inset-bottom));
+    width: min(340px, 88vw);
+    height: auto;
+    display: flex;
+    overflow-y: auto;
+    opacity: 0;
+    pointer-events: none;
+    transition: clip-path 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+  }
+
+  .diary-library {
+    left: 0;
+    border-right: 1px solid var(--color-border);
+    box-shadow: 18px 0 50px rgba(15, 23, 42, 0.2);
+    clip-path: inset(0 100% 0 0);
+    transform: none;
+  }
+
+  .diary-page.mobile-library-open .diary-library {
+    opacity: 1;
+    pointer-events: auto;
+    clip-path: inset(0);
+    transform: translateX(0);
+  }
+
+  .diary-insights {
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    border-left: 1px solid var(--color-border);
+    box-shadow: -18px 0 50px rgba(15, 23, 42, 0.2);
+    clip-path: inset(0 0 0 100%);
+    transform: none;
+  }
+
+  .diary-page.mobile-insights-open .diary-insights {
+    opacity: 1;
+    pointer-events: auto;
+    clip-path: inset(0);
+    transform: translateX(0);
+  }
+
+  .diary-library-header {
+    padding: calc(16px + env(safe-area-inset-top)) 12px 10px;
+  }
+
+  .diary-library-footer {
+    padding-bottom: calc(11px + env(safe-area-inset-bottom));
+  }
+
+  .diary-mobile-library-button {
+    width: 40px;
+    height: 40px;
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 40px;
+    border: 0;
+    background: var(--fill-secondary, var(--color-surface-soft));
+    color: var(--color-primary);
+    font-size: 1rem;
+  }
+
+  .diary-editor {
+    width: 100%;
+    height: 100%;
+  }
+
+  .diary-mobile-titlebar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 4px;
+  }
+
+  .diary-mobile-titlebar > div {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .diary-mobile-titlebar > div > span {
+    color: var(--color-primary);
+    font: 700 0.58rem/1 var(--font-mono);
+    letter-spacing: 0.13em;
+  }
+
+  .diary-mobile-titlebar h1 {
+    margin: 0;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: 2rem;
+    font-weight: 730;
+    letter-spacing: -0.04em;
+    line-height: 1.06;
+  }
+
+  .diary-editor-bar {
+    position: relative;
+    z-index: 35;
+    min-height: 48px;
+    padding: 0 10px;
+  }
+
+  .diary-date-line {
+    min-width: 0;
+    flex: 1;
+    gap: 4px;
+  }
+
+  .diary-date-line > span {
+    max-width: none;
+  }
+
+  .diary-date-line button:not(.diary-mobile-library-button) {
+    width: 38px;
+    min-width: 38px;
+    height: 40px;
+  }
+
+  .diary-editor-actions {
+    position: relative;
+    flex: 0 0 auto;
+  }
+
+  .diary-editor-actions > button:not(.diary-mobile-more-button) {
+    display: none;
+  }
+
+  .diary-save-state {
+    display: none;
+  }
+
+  .diary-mobile-more-button {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: var(--fill-secondary, var(--color-surface-soft));
+    color: var(--color-ink-2);
+    font-size: 1.15rem;
+  }
+
+  .diary-mobile-actions-menu {
+    position: fixed;
+    z-index: 60;
+    top: calc(64px + env(safe-area-inset-top));
+    right: 10px;
+    width: 196px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    border: 1px solid color-mix(in srgb, var(--color-border) 72%, transparent);
+    border-radius: 15px;
+    background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+    box-shadow: 0 18px 50px rgba(15, 23, 42, 0.2);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    backdrop-filter: blur(24px) saturate(160%);
+  }
+
+  .diary-mobile-actions-menu button {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--color-ink);
+    font: 540 0.82rem var(--font-family);
+    text-align: left;
+  }
+
+  .diary-mobile-actions-menu button:active {
+    background: var(--fill-secondary, var(--color-surface-soft));
+  }
+
+  .diary-mobile-backdrop {
+    position: absolute;
+    z-index: 30;
+    inset: 0;
+    display: block;
+    border: 0;
+    background: rgba(0, 0, 0, 0.24);
+    -webkit-backdrop-filter: blur(5px);
+    backdrop-filter: blur(5px);
+  }
+
+  .diary-paper-stage {
+    padding: 10px 10px calc(94px + env(safe-area-inset-bottom));
+    background: var(--color-bg);
+  }
+
+  .diary-paper {
+    width: 100%;
+    min-height: calc(100dvh - 220px);
+    padding: 22px 18px 16px;
+    border-radius: 20px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025), 0 12px 34px rgba(15, 23, 42, 0.06);
+  }
+
+  .diary-title-row {
+    gap: 8px;
+    padding-bottom: 11px;
+  }
+
+  .diary-title-row input {
+    font-size: 1.85rem;
+    line-height: 1.15;
+  }
+
+  .diary-favorite-button {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+  }
+
+  .diary-mood-row {
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 9px 0 6px;
+    scrollbar-width: none;
+  }
+
+  .diary-mood-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .diary-mood {
+    min-width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    justify-content: center;
+    padding: 0;
+    border-radius: 14px;
+  }
+
+  .diary-mood small,
+  .diary-selected-mood {
+    display: none;
+  }
+
+  .diary-writing {
+    min-height: 56dvh;
+  }
+
+  .diary-format-bar {
+    overflow-x: auto;
+    padding: 7px 0;
+    scrollbar-width: none;
+  }
+
+  .diary-format-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .diary-format-bar button {
+    min-width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
+    border-radius: 11px;
+  }
+
+  .diary-content-input {
+    min-height: 54dvh;
+    padding: 16px 0;
+    font-size: 1rem;
+    line-height: 1.78;
+  }
+
+  .diary-preview {
+    min-height: 54dvh;
+    font-size: 1rem;
+    line-height: 1.78;
+  }
+
+  .diary-paper-footer {
+    min-height: 44px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .diary-paper-footer button {
+    min-height: 38px;
+    padding-inline: 10px;
+  }
+
+  .diary-insights .diary-card:last-child {
+    margin-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .diary-insights .diary-calendar-day {
+    min-height: 38px;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .diary-mobile-actions-menu {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .diary-save-state.saving i { animation: none; }
 }

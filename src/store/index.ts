@@ -6,6 +6,7 @@ const now = new Date()
 export const selectedProjectId = ref<number | null>(null)
 export type AppPage = 'workspace' | 'todo' | 'diary' | 'settings'
 export const activePage = ref<AppPage>('workspace')
+export const mobileSidebarOpen = ref(false)
 // Restore last project on module load
 const lastId = getItem('last-project')
 if (lastId) selectedProjectId.value = parseInt(lastId) || null
@@ -131,18 +132,30 @@ export function selectProject(id: number) {
 
 export function openTodoPage() {
   activePage.value = 'todo'
+  mobileSidebarOpen.value = false
 }
 
 export function openDiaryPage() {
   activePage.value = 'diary'
+  mobileSidebarOpen.value = false
 }
 
 export function openSettingsPage() {
   activePage.value = 'settings'
+  mobileSidebarOpen.value = false
 }
 
 export function openWorkspace() {
   activePage.value = 'workspace'
+  mobileSidebarOpen.value = false
+}
+
+export function openMobileSidebar() {
+  mobileSidebarOpen.value = true
+}
+
+export function closeMobileSidebar() {
+  mobileSidebarOpen.value = false
 }
 
 export function navigateMonth(delta: number) {

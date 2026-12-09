@@ -10,6 +10,7 @@ import {
 } from '../store/index.ts'
 import {
   getWidgets,
+  getProjects,
   addWidget,
   removeWidget,
   getWallpaper,
@@ -19,8 +20,10 @@ import {
 } from '../db/index.ts'
 import { WIDGETS } from './content_component/registry.ts'
 import type { WidgetInstance } from '../db/index.ts'
+import type { Project } from '../types'
 import WidgetWrapper from './content_component/WidgetWrapper.vue'
 import ContextMenu from './common/ContextMenu.vue'
+import MobileProjectSheet from './MobileProjectSheet.vue'
 import { useContextMenu } from '../composables/useContextMenu'
 import UiDialog from './common/UiDialog.vue'
 import { getItem, setItem, storageMode } from '../storage'
@@ -51,11 +54,31 @@ const widgetMap: Record<string, any> = {
 const widgets = ref<WidgetInstance[]>([])
 const loading = ref(true) // 初始加载中，显示欢迎语
 const activeWidgetId = ref<number | null>(null)
+const mobileManageMode = ref(false)
+const showMobileProjectSheet = ref(false)
+const mobileLongPressedId = ref<number | null>(null)
+const mobileDraggingId = ref<number | null>(null)
+const mobileDragOffsetY = ref(0)
+const mobileDropIndex = ref<number | null>(null)
+const mobileOrderMap = ref<Record<string, number>>({})
+const currentProject = ref<Project | null>(null)
 const overlappingWidgetIds = ref<Set<number>>(new Set())
 const layoutVersion = ref(0)
 let collisionFrame = 0
 let widgetResizeObserver: ResizeObserver | null = null
 const observedWidgets = new WeakSet<Element>()
+const compactMedia = window.matchMedia('(max-width: 900px)')
+const isCompactWorkspace = ref(compactMedia.matches)
+let mobileLongPressTimer: number | null = null
+let suppressMobileClickUntil = 0
+let mobileLongPressState: {
+  id: number
+  pointerId: number
+  startX: number
+  startY: number
+  triggered: boolean
+  element: HTMLElement
+} | null = null
 
 const topZIndex = computed(() => Math.max(0, ...widgets.value.map(widget => widget.zIndex ?? 0)))
 const collisionCount = computed(() => overlappingWidgetIds.value.size)
@@ -63,6 +86,212 @@ const cloudOnlyTypes = new Set(WIDGETS.filter(widget => widget.cloudOnly).map(wi
 const visibleWidgets = computed(() => (
   widgets.value.filter(widget => storageMode.value === 'cloud' || !cloudOnlyTypes.has(widget.type))
 ))
+const mobileWidgets = computed(() => (
+  [...visibleWidgets.value].sort((left, right) => {
+    const leftOrder = mobileOrderMap.value[String(left.id)]
+    const rightOrder = mobileOrderMap.value[String(right.id)]
+    if (leftOrder != null || rightOrder != null) {
+      return (leftOrder ?? Number.MAX_SAFE_INTEGER) - (rightOrder ?? Number.MAX_SAFE_INTEGER)
+    }
+    return left.y - right.y || left.x - right.x || (left.id ?? 0) - (right.id ?? 0)
+  })
+))
+const mobileProjectName = computed(() => currentProject.value?.name || '当前项目')
+const mobileDateLabel = computed(() => (
+  new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' })
+))
+const mobileWeatherLabel = computed(() => {
+  if (!weatherData.value) return '今日安排'
+  return `${weatherData.value.temp}° · ${weatherData.value.location}`
+})
+
+function syncCompactWorkspace(event: MediaQueryListEvent) {
+  isCompactWorkspace.value = event.matches
+  if (!event.matches) {
+    mobileManageMode.value = false
+    mobileLongPressedId.value = null
+    cancelMobileLongPress()
+  }
+}
+
+function mobileOrderKey() {
+  return `mobile-widget-order-${selectedProjectId.value ?? 'none'}`
+}
+
+function loadMobilePreferences() {
+  try {
+    const parsed = JSON.parse(getItem(mobileOrderKey()) || '{}')
+    mobileOrderMap.value = parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    mobileOrderMap.value = {}
+  }
+}
+
+function saveMobilePreferences() {
+  setItem(mobileOrderKey(), JSON.stringify(mobileOrderMap.value))
+}
+
+function widgetCategory(type: string) {
+  if (['todo', 'diary', 'bookmarks', 'bookmarks-import', 'news', 'searchengine', 'translate', 'calendar'].includes(type)) {
+    return 'wide'
+  }
+  return 'compact'
+}
+
+function moveMobileWidget(id: number | undefined, direction: -1 | 1) {
+  if (id == null) return
+  const ids = mobileWidgets.value.map(widget => widget.id!)
+  const index = ids.indexOf(id)
+  const target = index + direction
+  if (index < 0 || target < 0 || target >= ids.length) return
+  ;[ids[index], ids[target]] = [ids[target], ids[index]]
+  mobileOrderMap.value = Object.fromEntries(ids.map((widgetId, order) => [String(widgetId), order]))
+  saveMobilePreferences()
+}
+
+function moveMobileWidgetToIndex(id: number, targetIndex: number) {
+  const ids = mobileWidgets.value.map(widget => widget.id!)
+  const sourceIndex = ids.indexOf(id)
+  if (sourceIndex < 0) return
+  const boundedTarget = Math.max(0, Math.min(ids.length - 1, targetIndex))
+  if (sourceIndex === boundedTarget) return
+  const [moved] = ids.splice(sourceIndex, 1)
+  ids.splice(boundedTarget, 0, moved)
+  mobileOrderMap.value = Object.fromEntries(ids.map((widgetId, order) => [String(widgetId), order]))
+  saveMobilePreferences()
+}
+
+function preventMobileDragScroll(event: TouchEvent) {
+  if (mobileDraggingId.value != null) event.preventDefault()
+}
+
+function clearMobileDragInteraction() {
+  document.removeEventListener('touchmove', preventMobileDragScroll)
+  window.removeEventListener('pointerup', endMobileLongPress)
+  window.removeEventListener('pointercancel', cancelMobileLongPress)
+  const state = mobileLongPressState
+  if (state?.element.hasPointerCapture?.(state.pointerId)) {
+    try {
+      state.element.releasePointerCapture(state.pointerId)
+    } catch {
+      // The pointer may already have been released by the browser.
+    }
+  }
+  mobileDraggingId.value = null
+  mobileDragOffsetY.value = 0
+  mobileDropIndex.value = null
+}
+
+function cancelMobileLongPress() {
+  if (mobileLongPressTimer != null) {
+    window.clearTimeout(mobileLongPressTimer)
+    mobileLongPressTimer = null
+  }
+  clearMobileDragInteraction()
+  mobileLongPressState = null
+}
+
+function updateMobileDropIndex(clientY: number) {
+  const cards = Array.from(
+    document.querySelectorAll<HTMLElement>('.mobile-widget-feed .mobile-widget-card'),
+  ).filter(card => Number(card.dataset.widgetId) !== mobileLongPressedId.value)
+  mobileDropIndex.value = cards.reduce((targetIndex, card) => {
+    const rect = card.getBoundingClientRect()
+    return targetIndex + (clientY >= rect.top + rect.height / 2 ? 1 : 0)
+  }, 0)
+}
+
+function autoScrollMobileDrag(clientY: number) {
+  const scroller = document.querySelector<HTMLElement>('.app-main')
+  if (!scroller) return
+  const edge = 96
+  const topReserve = 70
+  const bottomReserve = 112
+  if (clientY < edge + topReserve) {
+    scroller.scrollTop -= Math.min(18, Math.max(6, edge + topReserve - clientY))
+  } else if (clientY > window.innerHeight - bottomReserve) {
+    scroller.scrollTop += Math.min(18, Math.max(6, clientY - (window.innerHeight - bottomReserve)))
+  }
+}
+
+function beginMobileLongPress(event: PointerEvent, widget: WidgetInstance) {
+  if (event.pointerType === 'mouse' && !isCompactWorkspace.value) return
+  if (!event.isPrimary || widget.id == null) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+
+  cancelMobileLongPress()
+  mobileLongPressState = {
+    id: widget.id,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    triggered: false,
+    element: event.currentTarget as HTMLElement,
+  }
+  mobileLongPressTimer = window.setTimeout(() => {
+    const state = mobileLongPressState
+    if (!state || state.id !== widget.id) return
+    state.triggered = true
+    mobileLongPressedId.value = widget.id!
+    mobileDraggingId.value = widget.id!
+    mobileDragOffsetY.value = 0
+    updateMobileDropIndex(state.startY)
+    mobileLongPressTimer = null
+    document.addEventListener('touchmove', preventMobileDragScroll, { passive: false })
+    window.addEventListener('pointerup', endMobileLongPress)
+    window.addEventListener('pointercancel', cancelMobileLongPress)
+    try {
+      state.element.setPointerCapture(state.pointerId)
+    } catch {
+      // Pointer capture is best-effort on older mobile browsers.
+    }
+    try {
+      navigator.vibrate?.(14)
+    } catch {
+      // Haptics are optional and unavailable in many browsers.
+    }
+  }, 450)
+}
+
+function trackMobileLongPress(event: PointerEvent) {
+  const state = mobileLongPressState
+  if (!state || state.pointerId !== event.pointerId) return
+  if (state.triggered) {
+    event.preventDefault()
+    mobileDragOffsetY.value = event.clientY - state.startY
+    updateMobileDropIndex(event.clientY)
+    autoScrollMobileDrag(event.clientY)
+    return
+  }
+  if (Math.hypot(event.clientX - state.startX, event.clientY - state.startY) > 10) {
+    cancelMobileLongPress()
+  }
+}
+
+function endMobileLongPress(event: PointerEvent) {
+  const state = mobileLongPressState
+  if (!state || state.pointerId !== event.pointerId) return
+  if (state.triggered) {
+    const targetIndex = mobileDropIndex.value
+    if (targetIndex != null) moveMobileWidgetToIndex(state.id, targetIndex)
+    mobileManageMode.value = true
+    suppressMobileClickUntil = Date.now() + 600
+    event.preventDefault()
+  }
+  cancelMobileLongPress()
+}
+
+function guardMobileCardClick(event: MouseEvent) {
+  if (Date.now() >= suppressMobileClickUntil) return
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+async function loadCurrentProject() {
+  const projects = await getProjects()
+  currentProject.value = projects.find(project => project.id === selectedProjectId.value) || null
+}
 
 function getCacheKey() { return `widgets-cache-${selectedProjectId.value}` }
 
@@ -95,10 +324,19 @@ function updateWidgetCache() {
   setItem(getCacheKey(), JSON.stringify(widgets.value))
 }
 
-onMounted(initWidgets)
+onMounted(() => {
+  compactMedia.addEventListener('change', syncCompactWorkspace)
+  void loadCurrentProject()
+  void initWidgets()
+})
 watch(selectedProjectId, () => {
   loading.value = true
-  initWidgets()
+  mobileManageMode.value = false
+  mobileLongPressedId.value = null
+  cancelMobileLongPress()
+  loadMobilePreferences()
+  void loadCurrentProject()
+  void initWidgets()
 })
 
 const sceneRef = ref<HTMLElement>()
@@ -121,6 +359,8 @@ async function onAddWidget(type: string) {
   const id = await addWidget(type, pos.x, pos.y, selectedProjectId.value)
   const zIndex = topZIndex.value + 1
   widgets.value.push({ id, type, x: pos.x, y: pos.y, projectId: selectedProjectId.value, zIndex })
+  mobileOrderMap.value[String(id)] = mobileWidgets.value.length
+  saveMobilePreferences()
   activeWidgetId.value = id
   await updateWidgetZ(id, zIndex)
   updateWidgetCache()
@@ -132,6 +372,8 @@ async function onAddWidget(type: string) {
 async function onRemoveWidget(id: number) {
   await removeWidget(id)
   widgets.value = widgets.value.filter(w => w.id !== id)
+  delete mobileOrderMap.value[String(id)]
+  saveMobilePreferences()
   overlappingWidgetIds.value.delete(id)
   if (activeWidgetId.value === id) activeWidgetId.value = null
   updateWidgetCache()
@@ -313,6 +555,8 @@ let resizeObserver: ResizeObserver | null = null
 let stopSceneResizeWatch: (() => void) | null = null
 onUnmounted(() => {
   cancelAnimationFrame(animId)
+  cancelMobileLongPress()
+  compactMedia.removeEventListener('change', syncCompactWorkspace)
   resizeObserver?.disconnect()
   widgetResizeObserver = null
   stopSceneResizeWatch?.()
@@ -413,8 +657,139 @@ watch(weatherWallpaper, async (on) => {
       <span class="empty-text">在左侧选择或创建一个打卡项目</span>
     </div>
 
+    <section v-else-if="isCompactWorkspace" class="mobile-workspace">
+      <header class="mobile-workspace-header">
+        <button
+          type="button"
+          class="mobile-project-button"
+          aria-label="打开项目和页面导航"
+          @click="showMobileProjectSheet = true"
+        >
+          <span class="mobile-project-mark">
+            {{ mobileProjectName.charAt(0).toUpperCase() }}
+          </span>
+          <span class="mobile-project-copy">
+            <small>{{ mobileDateLabel }} · {{ mobileWeatherLabel }}</small>
+            <strong>{{ mobileProjectName }}</strong>
+          </span>
+          <svg class="mobile-project-chevron" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="m5.5 7.75 4.5 4.5 4.5-4.5" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="mobile-add-widget"
+          aria-label="添加组件"
+          @click="selectedType = ''; showGallery = true"
+        >
+          ＋
+        </button>
+      </header>
+
+      <div class="mobile-workspace-intro">
+        <div>
+          <span>YOUR DESK</span>
+          <h1>我的工作台</h1>
+        </div>
+        <button
+          v-if="!mobileManageMode"
+          type="button"
+          class="mobile-manage-button"
+          @click="mobileManageMode = true"
+        >
+          整理
+        </button>
+      </div>
+
+      <div v-if="mobileManageMode" class="mobile-layout-hint">
+        <span>
+          <i aria-hidden="true">↕</i>
+          已进入布局调整，只影响手机顺序
+        </span>
+        <button type="button" @click="mobileManageMode = false">完成</button>
+      </div>
+
+      <div v-if="mobileDraggingId != null" class="mobile-card-drag-toast">
+        <span aria-hidden="true">↕</span>
+        松手放到这里
+      </div>
+
+      <div v-if="loading" class="mobile-workspace-state">正在整理工作台…</div>
+      <div v-else-if="mobileWidgets.length === 0" class="mobile-workspace-state">
+        <span>👋</span>
+        <strong>工作台还是空的</strong>
+        <p>添加组件，把常用工具放到这里。</p>
+        <button type="button" @click="selectedType = ''; showGallery = true">添加组件</button>
+      </div>
+
+      <div
+        v-else
+        class="mobile-widget-feed"
+        :class="{ 'is-card-dragging': mobileDraggingId != null }"
+      >
+        <article
+          v-for="(widget, index) in mobileWidgets"
+          :key="widget.id"
+          class="mobile-widget-card"
+          :class="[
+            `is-${widgetCategory(widget.type)}`,
+            {
+              'is-managing': mobileManageMode,
+              'is-long-pressed': mobileLongPressedId === widget.id,
+              'is-dragging': mobileDraggingId === widget.id,
+              'is-drop-target': mobileDraggingId !== widget.id && mobileDropIndex === index,
+            },
+          ]"
+          :data-type="widget.type"
+          :data-widget-id="widget.id"
+          :data-widget-index="index"
+          :style="mobileDraggingId === widget.id
+            ? {
+                transform: `translateY(${mobileDragOffsetY}px) scale(1.012)`,
+                zIndex: 40,
+              }
+            : undefined"
+          @pointerdown="beginMobileLongPress($event, widget)"
+          @pointermove="trackMobileLongPress"
+          @pointerup="endMobileLongPress"
+          @pointercancel="cancelMobileLongPress"
+          @click.capture="guardMobileCardClick"
+        >
+          <div v-if="mobileManageMode" class="mobile-widget-order-actions">
+            <button
+              type="button"
+              aria-label="上移"
+              :disabled="index === 0"
+              @click="moveMobileWidget(widget.id, -1)"
+            >↑</button>
+            <button
+              type="button"
+              aria-label="下移"
+              :disabled="index === mobileWidgets.length - 1"
+              @click="moveMobileWidget(widget.id, 1)"
+            >↓</button>
+            <button
+              type="button"
+              class="danger"
+              aria-label="删除组件"
+              @click="onRemoveWidget(widget.id!)"
+            >×</button>
+          </div>
+
+          <div class="mobile-widget-preview">
+            <component
+              :is="widgetMap[widget.type]"
+              :widget-id="widget.id!"
+              :initial-x="widget.x"
+              :initial-y="widget.y"
+            />
+          </div>
+        </article>
+      </div>
+    </section>
+
     <div
-      v-else
+      v-else-if="!isCompactWorkspace"
       ref="sceneRef"
       class="calendar-scene"
       :class="[
@@ -575,6 +950,12 @@ watch(weatherWallpaper, async (on) => {
         >添加组件</button>
       </template>
     </UiDialog>
+
+    <MobileProjectSheet
+      v-model="showMobileProjectSheet"
+      :date-label="mobileDateLabel"
+      :weather-label="mobileWeatherLabel"
+    />
   </main>
 </template>
 
@@ -894,6 +1275,448 @@ html.dark .gallery-icon {
   box-shadow:
     0 5px 14px rgba(0, 0, 0, 0.3),
     0 1px 0 rgba(255, 255, 255, 0.06) inset;
+}
+
+.mobile-workspace {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .mobile-workspace {
+    min-height: 100%;
+    display: block;
+    padding:
+      calc(14px + env(safe-area-inset-top))
+      14px
+      calc(94px + env(safe-area-inset-bottom));
+    background:
+      radial-gradient(circle at 8% 0%, color-mix(in srgb, var(--color-primary) 10%, transparent), transparent 28%),
+      linear-gradient(180deg, var(--color-bg), color-mix(in srgb, var(--color-bg) 90%, var(--color-surface)));
+  }
+
+  .mobile-workspace-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .mobile-project-button {
+    min-width: 0;
+    min-height: 56px;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 7px 11px;
+    border: 0;
+    border-radius: 17px;
+    background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+    color: var(--color-ink);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 9px 26px rgba(15, 23, 42, 0.05);
+    text-align: left;
+  }
+
+  .mobile-project-mark {
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    flex: 0 0 38px;
+    border-radius: 12px;
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+    font-size: 0.9rem;
+    font-weight: 720;
+  }
+
+  .mobile-project-copy {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .mobile-project-copy small,
+  .mobile-project-copy strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-project-copy small {
+    color: var(--color-ink-3);
+    font-size: 0.64rem;
+    font-weight: 520;
+  }
+
+  .mobile-project-copy strong {
+    font-size: 0.98rem;
+    font-weight: 650;
+  }
+
+  .mobile-project-chevron {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    color: var(--color-ink-3);
+  }
+
+  .mobile-add-widget {
+    width: 50px;
+    height: 50px;
+    flex: 0 0 50px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 17px;
+    background: var(--color-primary);
+    color: #fff;
+    box-shadow: 0 9px 24px color-mix(in srgb, var(--color-primary) 26%, transparent);
+    font-size: 1.55rem;
+    font-weight: 350;
+  }
+
+  .mobile-workspace-intro {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 24px 4px 14px;
+  }
+
+  .mobile-workspace-intro > div {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .mobile-workspace-intro > div > span {
+    color: var(--color-primary);
+    font: 700 0.58rem/1 var(--font-mono);
+    letter-spacing: 0.14em;
+  }
+
+  .mobile-workspace-intro h1 {
+    font-family: var(--font-display);
+    font-size: 2rem;
+    font-weight: 730;
+    letter-spacing: -0.04em;
+    line-height: 1.08;
+  }
+
+  .mobile-manage-button {
+    min-width: 62px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--fill-secondary, var(--color-surface-soft));
+    color: var(--color-primary);
+    font: 590 0.76rem var(--font-family);
+  }
+
+  .mobile-layout-hint {
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 7px 8px 7px 13px;
+    border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
+    border-radius: 15px;
+    background: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
+    color: var(--color-ink-2);
+  }
+
+  .mobile-layout-hint > span {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.72rem;
+  }
+
+  .mobile-layout-hint i {
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    flex: 0 0 28px;
+    border-radius: 9px;
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+    font-style: normal;
+    font-weight: 700;
+  }
+
+  .mobile-layout-hint button {
+    min-height: 36px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--color-primary);
+    color: #fff;
+    font: 590 0.72rem var(--font-family);
+  }
+
+  .mobile-card-drag-toast {
+    position: fixed;
+    z-index: 880;
+    top: calc(14px + env(safe-area-inset-top));
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 13px;
+    border: 1px solid color-mix(in srgb, var(--color-primary) 26%, var(--color-border));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+    color: var(--color-primary);
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+    transform: translateX(-50%);
+    pointer-events: none;
+    font-size: 0.7rem;
+    font-weight: 620;
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
+  }
+
+  .mobile-card-drag-toast > span {
+    font-size: 0.9rem;
+  }
+
+  .mobile-workspace-state {
+    min-height: 280px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-align: center;
+    color: var(--color-ink-3);
+  }
+
+  .mobile-workspace-state > span { font-size: 2.5rem; }
+  .mobile-workspace-state strong { color: var(--color-ink); font-size: 1rem; }
+  .mobile-workspace-state p { font-size: 0.78rem; }
+  .mobile-workspace-state button {
+    min-height: 42px;
+    margin-top: 6px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--color-primary);
+    color: #fff;
+    font: 600 0.78rem var(--font-family);
+  }
+
+  .mobile-widget-feed {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .mobile-widget-card {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+    border-radius: 20px;
+    background: var(--color-surface);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 12px 32px rgba(15, 23, 42, 0.055);
+    touch-action: pan-y;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    transition:
+      transform 180ms var(--ease-ios-out),
+      border-color 180ms ease,
+      box-shadow 180ms ease;
+  }
+
+  .mobile-widget-card.is-managing {
+    border-color: color-mix(in srgb, var(--color-primary) 26%, var(--color-border));
+  }
+
+  .mobile-widget-card.is-long-pressed {
+    border-color: var(--color-primary);
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--color-primary) 12%, transparent),
+      0 18px 44px rgba(15, 23, 42, 0.1);
+    transform: scale(0.992);
+  }
+
+  .mobile-widget-card.is-dragging {
+    border-color: var(--color-primary);
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--color-primary) 12%, transparent),
+      0 22px 54px rgba(15, 23, 42, 0.2);
+    opacity: 0.98;
+    transition: none;
+    will-change: transform;
+  }
+
+  .mobile-widget-card.is-drop-target:not(.is-dragging) {
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--color-primary) 54%, var(--color-border));
+    background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface));
+  }
+
+  .mobile-widget-feed.is-card-dragging .mobile-widget-order-actions {
+    visibility: hidden;
+  }
+
+  .mobile-widget-order-actions {
+    min-height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    padding: 5px 8px;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-line) 78%, transparent);
+    border-radius: 18px 18px 0 0;
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--color-primary) 5%, var(--color-surface)), var(--color-surface));
+  }
+
+  .mobile-widget-order-actions button {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: var(--fill-secondary, var(--color-surface-soft));
+    color: var(--color-ink-2);
+    font-size: 0.88rem;
+  }
+
+  .mobile-widget-order-actions button.danger {
+    background: color-mix(in srgb, var(--color-danger) 9%, var(--color-surface));
+    color: var(--color-danger);
+  }
+
+  .mobile-widget-order-actions button:disabled {
+    opacity: 0.3;
+  }
+
+  .mobile-widget-preview {
+    position: relative;
+    width: 100%;
+    min-height: 180px;
+    max-height: 310px;
+    overflow: hidden;
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--color-surface-soft) 34%, transparent), transparent 42%),
+      var(--color-surface);
+  }
+
+  .mobile-widget-card[data-type="calendar"] .mobile-widget-preview { max-height: 340px; }
+  .mobile-widget-card[data-type="diary"] .mobile-widget-preview { max-height: 390px; }
+  .mobile-widget-card[data-type="todo"] .mobile-widget-preview { max-height: 330px; }
+  .mobile-widget-card[data-type="weather"] .mobile-widget-preview,
+  .mobile-widget-card[data-type="news"] .mobile-widget-preview,
+  .mobile-widget-card[data-type="bookmarks"] .mobile-widget-preview,
+  .mobile-widget-card[data-type="bookmarks-import"] .mobile-widget-preview { max-height: 340px; }
+  .mobile-widget-card[data-type="clock"] .mobile-widget-preview,
+  .mobile-widget-card[data-type="water"] .mobile-widget-preview,
+  .mobile-widget-card[data-type="photoframe"] .mobile-widget-preview,
+  .mobile-widget-card[data-type="sticky"] .mobile-widget-preview { max-height: 250px; }
+  .mobile-widget-card[data-type="calculator"] .mobile-widget-preview {
+    min-height: 0;
+    max-height: none;
+  }
+
+  .mobile-widget-preview > :deep(*) {
+    position: relative !important;
+    inset: auto !important;
+    left: auto !important;
+    top: auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    transform: none !important;
+  }
+
+  .mobile-widget-preview :deep(.drag-bar) {
+    display: none !important;
+  }
+
+  .mobile-widget-preview :deep(.todo-resize-controls),
+  .mobile-widget-preview :deep(.memo-resize),
+  .mobile-widget-preview :deep(.photo-resize-handle) {
+    display: none !important;
+  }
+
+  .mobile-widget-preview :deep(.book-container) {
+    width: 100% !important;
+    height: 320px !important;
+    transform: none !important;
+  }
+
+  .mobile-widget-preview :deep(.page),
+  .mobile-widget-preview :deep(.book-base) {
+    border-radius: 14px !important;
+  }
+
+  .mobile-widget-preview :deep(.todo-pad),
+  .mobile-widget-preview :deep(.diary-widget),
+  .mobile-widget-preview :deep(.weather-fx),
+  .mobile-widget-preview :deep(.bookmarks),
+  .mobile-widget-preview :deep(.news-radar),
+  .mobile-widget-preview :deep(.searchengine),
+  .mobile-widget-preview :deep(.translate-box),
+  .mobile-widget-preview :deep(.calculator) {
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  .mobile-widget-card[data-type="todo"] .mobile-widget-preview :deep(.todo-text) {
+    font-size: 0.84rem !important;
+    line-height: 1.42;
+  }
+
+  .mobile-widget-card[data-type="todo"] .mobile-widget-preview :deep(.todo-group-title) {
+    font-size: 0.74rem !important;
+  }
+
+  .mobile-widget-card[data-type="todo"] .mobile-widget-preview :deep(.todo-tab),
+  .mobile-widget-card[data-type="todo"] .mobile-widget-preview :deep(.todo-legend) {
+    font-size: 0.58rem !important;
+  }
+
+  .mobile-widget-card[data-type="todo"] .mobile-widget-preview :deep(.todo-chip) {
+    font-size: 0.56rem !important;
+  }
+
+  .mobile-widget-card.is-compact {
+    min-height: 0;
+  }
+
+  .mobile-widget-card.is-managing .mobile-widget-preview {
+    pointer-events: none;
+  }
+}
+
+@media (min-width: 620px) and (max-width: 900px) {
+  .mobile-widget-feed {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mobile-widget-card.is-wide {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 560px) {

@@ -159,6 +159,8 @@ html, body {
   -webkit-text-size-adjust: 100%;
   text-rendering: optimizeLegibility;
   font-optical-sizing: auto;
+  overflow-x: hidden;
+  overscroll-behavior: none;
 }
 
 button,
@@ -197,9 +199,11 @@ select {
     position: relative;
   }
   .app-main,
-  .todo-page {
-    width: calc(100% - 22px);
-    margin-left: 22px;
+  .todo-page,
+  .diary-page,
+  .settings-page {
+    width: 100%;
+    margin-left: 0;
   }
 }
 
@@ -1390,5 +1394,41 @@ html.dark body .diary-page .diary-paper {
 
   body .diary-page .diary-calendar-day {
     min-height: 36px;
+  }
+}
+
+@media (max-width: 900px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body .app-main {
+    overscroll-behavior: contain;
+  }
+
+  body .diary-page .diary-paper {
+    min-height: calc(100dvh - 220px);
+    padding: 22px 18px 16px;
+    border-radius: 20px;
+  }
+
+  body .diary-page .diary-editor-bar {
+    min-height: 48px;
+    padding-top: 0;
+  }
+}
+
+@media (max-width: 420px) {
+  body .diary-page .diary-paper {
+    padding: 20px 16px 14px;
   }
 }

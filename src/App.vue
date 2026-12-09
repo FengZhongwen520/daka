@@ -3,8 +3,9 @@ import { computed, defineAsyncComponent, ref, provide, onMounted } from 'vue'
 import AppSidebar from './components/AppSidebar.vue'
 import AppCalendar from './components/AppContent.vue'
 import FeedbackHost from './components/common/FeedbackHost.vue'
+import MobileTabBar from './components/MobileTabBar.vue'
 import { getItem, setItem } from './storage'
-import { activePage } from './store'
+import { activePage, closeMobileSidebar, mobileSidebarOpen } from './store'
 
 const AppModal = defineAsyncComponent(() => import('./components/AppModal.vue'))
 const WelcomeDialog = defineAsyncComponent(() => import('./components/WelcomeDialog.vue'))
@@ -61,7 +62,34 @@ onMounted(() => {
       </Transition>
     </div>
     <AppModal v-if="showModal" />
+    <button
+      v-if="mobileSidebarOpen"
+      type="button"
+      class="mobile-sidebar-backdrop"
+      aria-label="关闭导航"
+      @click="closeMobileSidebar"
+    />
+    <MobileTabBar v-if="!mobileSidebarOpen" />
   </div>
   <WelcomeDialog v-if="showWelcome" v-model="showWelcome" />
   <FeedbackHost />
 </template>
+
+<style scoped>
+.mobile-sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .mobile-sidebar-backdrop {
+    position: fixed;
+    z-index: 480;
+    inset: 0;
+    display: block;
+    border: 0;
+    background: rgba(0, 0, 0, 0.26);
+    -webkit-backdrop-filter: blur(5px);
+    backdrop-filter: blur(5px);
+  }
+}
+</style>

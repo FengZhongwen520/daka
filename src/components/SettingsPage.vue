@@ -1253,22 +1253,25 @@ html.dark .settings-page {
 }
 @media (max-width: 900px) {
   .settings-page {
-    width: calc(100% - 22px);
-    margin-left: 22px;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
   }
   .settings-header {
     padding: calc(20px + env(safe-area-inset-top)) 16px 12px;
   }
   .settings-header h1 { font-size: 2.125rem; }
   .settings-header p { display: none; }
-  .settings-back { width: 44px; min-height: 44px; padding: 0; overflow: hidden; border-radius: 22px; font-size: 0; }
-  .settings-back::before { content: "‹"; font-size: 1.4rem; }
+  .settings-back { display: none; }
   .settings-layout {
+    display: flex;
+    flex-direction: column;
     grid-template-columns: 1fr;
     gap: 8px;
-    padding: 0 8px calc(8px + env(safe-area-inset-bottom));
+    padding: 0 16px 8px;
   }
   .settings-nav {
+    flex: 0 0 auto;
     display: flex;
     gap: 5px;
     overflow-x: auto;
@@ -1284,7 +1287,11 @@ html.dark .settings-page {
   }
   .settings-nav button.active::before { display: none; }
   .settings-nav small { display: none; }
-  .settings-content { padding: 14px; }
+  .settings-content {
+    min-height: 0;
+    flex: 1;
+    padding: 14px 0 calc(92px + env(safe-area-inset-bottom));
+  }
   .settings-content-head h2 { font-size: 1.35rem; }
   .settings-auth-form { grid-template-columns: 1fr; }
   .settings-auth-form input { min-height: 44px; font-size: 17px; }
