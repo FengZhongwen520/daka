@@ -114,6 +114,7 @@ if [[ "$DEPLOY_USE_SUDO" == "1" ]]; then
   DEPLOY_OWNER="${DEPLOY_OWNER:-www:www}"
 fi
 
+SSH_CONTROL_PATH="${TMPDIR:-/tmp}/daka-deploy-control-$$"
 SSH_OPTS=(
   -p "$DEPLOY_PORT"
   -o StrictHostKeyChecking=yes
@@ -121,7 +122,7 @@ SSH_OPTS=(
   -o ServerAliveInterval=15
   -o ServerAliveCountMax=3
   -o ControlMaster=auto
-  -o "ControlPath=${TMPDIR:-/tmp}/daka-deploy-%C"
+  -o "ControlPath=$SSH_CONTROL_PATH"
   -o ControlPersist=300
 )
 if [[ -n "$DEPLOY_SSH_KEY" ]]; then
@@ -167,18 +168,20 @@ fi
 
 echo "Preparing reusable SSH connection"
 SSH_READY=0
-for attempt in 1 2 3; do
+for attempt in 1 2 3 4 5; do
+  rm -f "$SSH_CONTROL_PATH"
   if "${SSH_COMMAND[@]}" "true"; then
     SSH_READY=1
     break
   fi
-  if (( attempt < 3 )); then
+  if (( attempt < 5 )); then
     echo "SSH connection attempt ${attempt} failed; retrying." >&2
     sleep $((attempt * 2))
   fi
 done
 if [[ "$SSH_READY" != "1" ]]; then
-  echo "Unable to establish an SSH connection to $SSH_TARGET after 3 attempts." >&2
+  rm -f "$SSH_CONTROL_PATH"
+  echo "Unable to establish an SSH connection to $SSH_TARGET after 5 attempts." >&2
   exit 1
 fi
 
