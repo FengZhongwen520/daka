@@ -91,6 +91,8 @@ DEPLOY_KEEP="${DAKA_DEPLOY_KEEP:-3}"
 DEPLOY_NEWS_API_PORT="${DAKA_DEPLOY_NEWS_API_PORT:-8787}"
 DEPLOY_NEWS_SERVICE="${DAKA_DEPLOY_NEWS_SERVICE:-daka-news-api}"
 DEPLOY_NODE_BIN="${DAKA_DEPLOY_NODE_BIN:-}"
+SSH_ATTEMPTS="${DAKA_DEPLOY_SSH_ATTEMPTS:-5}"
+SSH_RETRY_DELAY="${DAKA_DEPLOY_SSH_RETRY_DELAY:-2}"
 DEPLOY_NGINX_BIN="${DAKA_DEPLOY_NGINX_BIN:-/www/server/nginx/sbin/nginx}"
 DEPLOY_NGINX_EXTENSION_DIR="${DAKA_DEPLOY_NGINX_EXTENSION_DIR:-/www/server/panel/vhost/nginx/extension/${DEPLOY_HOST}}"
 DEPLOY_API_HEALTH_URL="${DAKA_DEPLOY_API_HEALTH_URL:-${DEPLOY_HEALTH_URL%/}/api/health}"
@@ -105,6 +107,14 @@ fi
 if ! [[ "$DEPLOY_NEWS_API_PORT" =~ ^[0-9]+$ ]] ||
   (( DEPLOY_NEWS_API_PORT < 1 || DEPLOY_NEWS_API_PORT > 65535 )); then
   echo "DAKA_DEPLOY_NEWS_API_PORT must be a valid TCP port." >&2
+  exit 2
+fi
+if ! [[ "$SSH_ATTEMPTS" =~ ^[0-9]+$ ]] || (( SSH_ATTEMPTS < 1 )); then
+  echo "DAKA_DEPLOY_SSH_ATTEMPTS must be a positive integer." >&2
+  exit 2
+fi
+if ! [[ "$SSH_RETRY_DELAY" =~ ^[0-9]+$ ]]; then
+  echo "DAKA_DEPLOY_SSH_RETRY_DELAY must be a non-negative integer." >&2
   exit 2
 fi
 
@@ -144,20 +154,20 @@ SSH_COMMAND=(ssh "${SSH_OPTS[@]}" "$SSH_TARGET")
 if [[ "$DRY_RUN" != "1" ]]; then
   echo "Preparing reusable SSH connection"
   SSH_READY=0
-  for attempt in 1 2 3 4 5; do
+  for (( attempt = 1; attempt <= SSH_ATTEMPTS; attempt++ )); do
     rm -f "$SSH_CONTROL_PATH"
     if "${SSH_COMMAND[@]}" "true"; then
       SSH_READY=1
       break
     fi
-    if (( attempt < 5 )); then
+    if (( attempt < SSH_ATTEMPTS )); then
       echo "SSH connection attempt ${attempt} failed; retrying." >&2
-      sleep $((attempt * 2))
+      sleep "$SSH_RETRY_DELAY"
     fi
   done
   if [[ "$SSH_READY" != "1" ]]; then
     rm -f "$SSH_CONTROL_PATH"
-    echo "Unable to establish an SSH connection to $SSH_TARGET after 5 attempts." >&2
+    echo "Unable to establish an SSH connection to $SSH_TARGET after $SSH_ATTEMPTS attempts." >&2
     exit 1
   fi
 fi
