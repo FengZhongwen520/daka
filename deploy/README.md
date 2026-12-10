@@ -81,9 +81,8 @@ git status
 `deploy.ps1` 使用 npm 时对应的命令是 `npm run deploy` 和
 `npm run deploy:dry-run`。dry-run 也会构建，但不会连接服务器或修改线上文件。
 
-部署脚本会先建立可复用的 SSH 连接，再执行构建和后续发布步骤。若公网
-SSH 被扫描流量触发 `MaxStartups` 节流，可在当前 PowerShell 会话中临时增加
-重试次数和间隔：
+若公网 SSH 被扫描流量触发 `MaxStartups` 节流，可在当前 PowerShell 会话中
+临时增加重试次数和间隔：
 
 ```powershell
 $env:DAKA_DEPLOY_SSH_ATTEMPTS = "20"
@@ -91,7 +90,9 @@ $env:DAKA_DEPLOY_SSH_RETRY_DELAY = "15"
 .\deploy.ps1
 ```
 
-连接成功后，同一次发布中的上传、切换版本、服务重启和健康检查都会复用该连接。
+默认使用独立 SSH 连接，兼容 Windows Git Bash。部分环境可额外设置
+`DAKA_DEPLOY_SSH_MULTIPLEX=1` 复用连接，但需先验证本机 SSH 客户端支持
+ControlMaster。
 
 ## 云端存储代理
 

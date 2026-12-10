@@ -93,6 +93,7 @@ DEPLOY_NEWS_SERVICE="${DAKA_DEPLOY_NEWS_SERVICE:-daka-news-api}"
 DEPLOY_NODE_BIN="${DAKA_DEPLOY_NODE_BIN:-}"
 SSH_ATTEMPTS="${DAKA_DEPLOY_SSH_ATTEMPTS:-5}"
 SSH_RETRY_DELAY="${DAKA_DEPLOY_SSH_RETRY_DELAY:-2}"
+SSH_MULTIPLEX="${DAKA_DEPLOY_SSH_MULTIPLEX:-0}"
 DEPLOY_NGINX_BIN="${DAKA_DEPLOY_NGINX_BIN:-/www/server/nginx/sbin/nginx}"
 DEPLOY_NGINX_EXTENSION_DIR="${DAKA_DEPLOY_NGINX_EXTENSION_DIR:-/www/server/panel/vhost/nginx/extension/${DEPLOY_HOST}}"
 DEPLOY_API_HEALTH_URL="${DAKA_DEPLOY_API_HEALTH_URL:-${DEPLOY_HEALTH_URL%/}/api/health}"
@@ -117,6 +118,10 @@ if ! [[ "$SSH_RETRY_DELAY" =~ ^[0-9]+$ ]]; then
   echo "DAKA_DEPLOY_SSH_RETRY_DELAY must be a non-negative integer." >&2
   exit 2
 fi
+if [[ "$SSH_MULTIPLEX" != "0" && "$SSH_MULTIPLEX" != "1" ]]; then
+  echo "DAKA_DEPLOY_SSH_MULTIPLEX must be 0 or 1." >&2
+  exit 2
+fi
 
 REMOTE_SUDO=""
 if [[ "$DEPLOY_USE_SUDO" == "1" ]]; then
@@ -131,10 +136,14 @@ SSH_OPTS=(
   -o ConnectTimeout=10
   -o ServerAliveInterval=15
   -o ServerAliveCountMax=3
-  -o ControlMaster=auto
-  -o "ControlPath=$SSH_CONTROL_PATH"
-  -o ControlPersist=300
 )
+if [[ "$SSH_MULTIPLEX" == "1" ]]; then
+  SSH_OPTS+=(
+    -o ControlMaster=auto
+    -o "ControlPath=$SSH_CONTROL_PATH"
+    -o ControlPersist=300
+  )
+fi
 if [[ -n "$DEPLOY_SSH_KEY" ]]; then
   SSH_OPTS+=(-i "$DEPLOY_SSH_KEY")
 fi
@@ -151,7 +160,7 @@ REMOTE_SERVICE_FILE="/etc/systemd/system/${DEPLOY_NEWS_SERVICE}.service"
 REMOTE_NGINX_CONF="${DEPLOY_NGINX_EXTENSION_DIR}/${DEPLOY_NEWS_SERVICE}.conf"
 SSH_COMMAND=(ssh "${SSH_OPTS[@]}" "$SSH_TARGET")
 
-if [[ "$DRY_RUN" != "1" ]]; then
+if [[ "$DRY_RUN" != "1" && "$SSH_MULTIPLEX" == "1" ]]; then
   echo "Preparing reusable SSH connection"
   SSH_READY=0
   for (( attempt = 1; attempt <= SSH_ATTEMPTS; attempt++ )); do
