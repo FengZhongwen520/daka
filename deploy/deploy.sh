@@ -133,13 +133,6 @@ echo "Target: $SSH_TARGET:$DEPLOY_PATH"
 echo "Health: $DEPLOY_HEALTH_URL"
 echo "API: http://127.0.0.1:${DEPLOY_NEWS_API_PORT}/api/news via $DEPLOY_NEWS_SERVICE"
 
-echo "[1/8] Installing dependencies"
-npm ci
-
-echo "[2/8] Building static app"
-npm run build
-touch dist/.nojekyll
-
 COMMIT_SHA="$(git rev-parse --short HEAD)"
 RELEASE_ID="$(date +%Y%m%d-%H%M%S)-$COMMIT_SHA"
 REMOTE_STAGE="${DEPLOY_PATH}.deploy-${RELEASE_ID}"
@@ -147,6 +140,34 @@ REMOTE_BACKUP="${DEPLOY_PATH}.previous.${RELEASE_ID}"
 REMOTE_SERVICE_FILE="/etc/systemd/system/${DEPLOY_NEWS_SERVICE}.service"
 REMOTE_NGINX_CONF="${DEPLOY_NGINX_EXTENSION_DIR}/${DEPLOY_NEWS_SERVICE}.conf"
 SSH_COMMAND=(ssh "${SSH_OPTS[@]}" "$SSH_TARGET")
+
+if [[ "$DRY_RUN" != "1" ]]; then
+  echo "Preparing reusable SSH connection"
+  SSH_READY=0
+  for attempt in 1 2 3 4 5; do
+    rm -f "$SSH_CONTROL_PATH"
+    if "${SSH_COMMAND[@]}" "true"; then
+      SSH_READY=1
+      break
+    fi
+    if (( attempt < 5 )); then
+      echo "SSH connection attempt ${attempt} failed; retrying." >&2
+      sleep $((attempt * 2))
+    fi
+  done
+  if [[ "$SSH_READY" != "1" ]]; then
+    rm -f "$SSH_CONTROL_PATH"
+    echo "Unable to establish an SSH connection to $SSH_TARGET after 5 attempts." >&2
+    exit 1
+  fi
+fi
+
+echo "[1/8] Installing dependencies"
+npm ci
+
+echo "[2/8] Building static app"
+npm run build
+touch dist/.nojekyll
 
 if [[ "$DRY_RUN" == "1" ]]; then
   if [[ "$DEPLOY_USE_SUDO" == "1" ]]; then
@@ -164,25 +185,6 @@ if [[ "$DRY_RUN" == "1" ]]; then
   echo "[dry-run] write $REMOTE_NGINX_CONF and reload $DEPLOY_NGINX_BIN"
   echo "[dry-run] health checks $DEPLOY_HEALTH_URL $DEPLOY_API_HEALTH_URL"
   exit 0
-fi
-
-echo "Preparing reusable SSH connection"
-SSH_READY=0
-for attempt in 1 2 3 4 5; do
-  rm -f "$SSH_CONTROL_PATH"
-  if "${SSH_COMMAND[@]}" "true"; then
-    SSH_READY=1
-    break
-  fi
-  if (( attempt < 5 )); then
-    echo "SSH connection attempt ${attempt} failed; retrying." >&2
-    sleep $((attempt * 2))
-  fi
-done
-if [[ "$SSH_READY" != "1" ]]; then
-  rm -f "$SSH_CONTROL_PATH"
-  echo "Unable to establish an SSH connection to $SSH_TARGET after 5 attempts." >&2
-  exit 1
 fi
 
 echo "[3/8] Ensuring Node.js 18+ is available"
