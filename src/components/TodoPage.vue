@@ -106,6 +106,13 @@ const viewMode = ref<TodoViewMode>('list')
 const quadrantListKey = ref('all')
 const quadrantDraggingKey = ref<string | null>(null)
 const quadrantDragOver = ref<TodoQuadrant | null>(null)
+const openQuadrantAdd = ref<TodoQuadrant | null>(null)
+const quadrantDrafts = ref<Record<TodoQuadrant, string>>({
+  do: '',
+  plan: '',
+  delegate: '',
+  later: '',
+})
 const search = ref('')
 const statusFilter = ref<StatusFilter>('all')
 const priorityFilter = ref<TodoPriority | 'all'>('all')
@@ -513,6 +520,78 @@ function dropTaskOnQuadrant(event: DragEvent, quadrant: TodoQuadrant) {
 function endQuadrantDrag() {
   quadrantDraggingKey.value = null
   quadrantDragOver.value = null
+}
+
+function beginQuadrantAdd(quadrant: TodoQuadrant) {
+  if (activeScope.value === 'done') setScope('all')
+  statusFilter.value = 'all'
+  openQuadrantAdd.value = quadrant
+  void nextTick(() => {
+    document.querySelector<HTMLInputElement>(`[data-quadrant-add-input="${quadrant}"]`)?.focus()
+  })
+}
+
+function cancelQuadrantAdd(quadrant: TodoQuadrant) {
+  quadrantDrafts.value[quadrant] = ''
+  if (openQuadrantAdd.value === quadrant) openQuadrantAdd.value = null
+}
+
+function resolveQuadrantTarget(): { source: TodoSource; groupId?: number } | null {
+  if (sources.value.length === 0) return null
+
+  const preferredKey = quadrantListKey.value !== 'all'
+    ? quadrantListKey.value
+    : activeScope.value.startsWith('list:')
+      ? activeScope.value.slice(5)
+      : quickListKey.value !== 'none'
+        ? quickListKey.value
+        : ''
+
+  if (preferredKey) {
+    const [widgetIdText, groupIdText] = preferredKey.split(':')
+    const widgetId = Number(widgetIdText)
+    const groupId = Number(groupIdText)
+    const source = sources.value.find(candidate => candidate.widgetId === widgetId)
+    if (source && Number.isInteger(groupId)) return { source, groupId }
+  }
+
+  return { source: sources.value[0] }
+}
+
+async function createQuadrantTask(quadrant: TodoQuadrant) {
+  const text = quadrantDrafts.value[quadrant].trim()
+  if (!text) {
+    document.querySelector<HTMLInputElement>(`[data-quadrant-add-input="${quadrant}"]`)?.focus()
+    return
+  }
+  if (sources.value.length === 0) await loadPage()
+
+  const target = resolveQuadrantTarget()
+  if (!target) {
+    notify('当前项目还没有可用的待办组件', 'warning')
+    return
+  }
+
+  const now = new Date().toISOString()
+  target.source.items.push({
+    id: nextTaskId(target.source),
+    text,
+    status: 'todo',
+    groupId: target.groupId,
+    priority: 'none',
+    important: quadrant === 'do' || quadrant === 'plan',
+    quadrant,
+    tags: [],
+    recurrence: 'none',
+    subtasks: [],
+    createdAt: now,
+    updatedAt: now,
+  })
+  saveSource(target.source.widgetId)
+  quadrantDrafts.value[quadrant] = ''
+  notify('任务已添加', 'success')
+  await nextTick()
+  document.querySelector<HTMLInputElement>(`[data-quadrant-add-input="${quadrant}"]`)?.focus()
 }
 
 function loadSource(widgetId: number): TodoSource {
@@ -929,15 +1008,34 @@ function removeSubtask(id: number) {
   detailDraft.value.subtasks = detailDraft.value.subtasks.filter(subtask => subtask.id !== id)
 }
 
-function cycleStatus(task: PageTask) {
-  const found = findTask(task.key)
-  if (!found) return
+function setTaskStatus(taskKeyValue: string, status: TodoStatus): boolean {
+  const found = findTask(taskKeyValue)
+  if (!found) return false
   const previous = found.task.status
-  found.task.status = previous === 'todo' ? 'doing' : previous === 'doing' ? 'done' : 'todo'
+  if (previous === status) return false
+  found.task.status = status
   found.task.updatedAt = new Date().toISOString()
   if (previous !== 'done' && found.task.status === 'done') scheduleNextRecurrence(found.source, found.task)
   saveSource(found.source.widgetId)
-  if (selectedTaskKey.value === task.key) openDetail(task)
+  if (selectedTaskKey.value === taskKeyValue) {
+    void nextTick(() => {
+      const updated = allTasks.value.find(candidate => candidate.key === taskKeyValue)
+      if (updated) openDetail(updated)
+    })
+  }
+  return true
+}
+
+function cycleStatus(task: PageTask) {
+  const next = task.status === 'todo' ? 'doing' : task.status === 'doing' ? 'done' : 'todo'
+  setTaskStatus(task.key, next)
+}
+
+function toggleTaskDone(task: PageTask) {
+  const next: TodoStatus = task.status === 'done' ? 'todo' : 'done'
+  if (setTaskStatus(task.key, next)) {
+    notify(next === 'done' ? '任务已完成' : '任务已恢复为待办', 'success')
+  }
 }
 
 function scheduleNextRecurrence(source: TodoSource, task: TodoItem) {
@@ -1475,13 +1573,21 @@ onUnmounted(() => {
                 <h3>{{ quadrant.title }}</h3>
                 <span>{{ quadrant.hint }}</span>
               </div>
-              <b>{{ quadrant.tasks.length }}</b>
+              <div class="todo-quadrant-header-actions">
+                <b>{{ quadrant.tasks.length }}</b>
+                <button
+                  type="button"
+                  class="todo-quadrant-add-trigger"
+                  :aria-label="`在${quadrant.title}添加任务`"
+                  :title="`在${quadrant.title}添加任务`"
+                  @click="beginQuadrantAdd(quadrant.key)"
+                >＋</button>
+              </div>
             </header>
-            <div>
-              <button
+            <div class="todo-quadrant-task-list">
+              <div
                 v-for="task in quadrant.tasks"
                 :key="task.key"
-                type="button"
                 class="todo-quadrant-card"
                 :class="[
                   task.status,
@@ -1492,16 +1598,55 @@ onUnmounted(() => {
                 title="拖动到其他象限即可重新分类"
                 @dragstart="startQuadrantDrag($event, task)"
                 @dragend="endQuadrantDrag"
-                @click="openDetail(task)"
               >
-                <span class="todo-quadrant-card-status" :class="task.status" />
-                <span>
+                <button
+                  type="button"
+                  class="todo-quadrant-card-status"
+                  :class="task.status"
+                  :aria-label="task.status === 'done' ? '恢复为待办' : '标记为已完成'"
+                  :title="task.status === 'done' ? '恢复为待办' : '标记为已完成'"
+                  @click.stop="toggleTaskDone(task)"
+                >
+                  <span v-if="task.status === 'done'">✓</span>
+                  <i v-else-if="task.status === 'doing'" />
+                </button>
+                <button
+                  type="button"
+                  class="todo-quadrant-card-body"
+                  @click="openDetail(task)"
+                >
                   <strong>{{ task.text }}</strong>
                   <small>{{ task.dueAt ? formatDueAt(task.dueAt) : listNameForTask(task) }}</small>
-                </span>
-              </button>
+                </button>
+              </div>
               <span v-if="quadrant.tasks.length === 0" class="todo-large-quadrant-empty">暂时没有任务</span>
             </div>
+            <form
+              v-if="openQuadrantAdd === quadrant.key"
+              class="todo-quadrant-add-form"
+              @submit.prevent="createQuadrantTask(quadrant.key)"
+            >
+              <input
+                v-model="quadrantDrafts[quadrant.key]"
+                :data-quadrant-add-input="quadrant.key"
+                maxlength="500"
+                :placeholder="`添加到${quadrant.title}，回车保存`"
+                @keydown.esc.prevent="cancelQuadrantAdd(quadrant.key)"
+              />
+              <button type="submit">添加</button>
+              <button
+                type="button"
+                class="quiet"
+                aria-label="取消添加"
+                @click="cancelQuadrantAdd(quadrant.key)"
+              >✕</button>
+            </form>
+            <button
+              v-else
+              type="button"
+              class="todo-quadrant-add-row"
+              @click="beginQuadrantAdd(quadrant.key)"
+            >＋ 添加任务</button>
           </section>
         </div>
       </section>
@@ -2486,7 +2631,29 @@ kbd {
 .todo-large-quadrant h3 { font-size: 0.69rem; font-weight: 760; }
 .todo-large-quadrant header span { color: var(--color-ink-3); font-size: 0.52rem; }
 .todo-large-quadrant header b { color: var(--color-ink-3); font-size: 0.62rem; }
-.todo-large-quadrant > div { min-height: 0; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+.todo-quadrant-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.todo-quadrant-add-trigger {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ios-fill);
+  color: var(--color-ink-2);
+  cursor: pointer;
+  font: 650 0.9rem/1 var(--font-family);
+}
+.todo-quadrant-add-trigger:hover {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-hover);
+}
+.todo-quadrant-task-list { min-height: 0; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
 .quadrant-do { border-color: color-mix(in srgb, var(--color-danger) 26%, var(--color-border)); }
 .quadrant-plan { border-color: color-mix(in srgb, #f59e0b 28%, var(--color-border)); }
 .quadrant-delegate { border-color: color-mix(in srgb, var(--status-drink) 28%, var(--color-border)); }
@@ -2499,26 +2666,109 @@ kbd {
   border-radius: 7px;
   background: var(--color-surface);
   color: var(--color-ink);
+  cursor: grab;
+  font-family: inherit;
+  text-align: left;
+}
+.todo-quadrant-card:active { cursor: grabbing; }
+.todo-quadrant-card:hover { border-color: var(--color-primary); }
+.todo-quadrant-card-status {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  flex: 0 0 18px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1.5px solid var(--color-ink-3);
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  font: 700 0.62rem/1 var(--font-family);
+}
+.todo-quadrant-card-status.doing { border-color: var(--status-idle); background: var(--status-idle); }
+.todo-quadrant-card-status.done { border-color: var(--color-primary); background: var(--color-primary); }
+.todo-quadrant-card-status i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fff;
+}
+.todo-quadrant-card-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
   font-family: inherit;
   text-align: left;
 }
-.todo-quadrant-card:hover { border-color: var(--color-primary); }
-.todo-quadrant-card-status {
-  width: 8px;
-  height: 8px;
-  margin-top: 4px;
-  flex: 0 0 8px;
-  border: 1.5px solid var(--color-ink-3);
-  border-radius: 50%;
-}
-.todo-quadrant-card-status.doing { border-color: var(--status-idle); background: var(--status-idle); }
-.todo-quadrant-card-status.done { border-color: var(--color-primary); background: var(--color-primary); }
-.todo-quadrant-card > span:last-child { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .todo-quadrant-card strong { font-size: 0.61rem; font-weight: 620; line-height: 1.35; }
 .todo-quadrant-card small { color: var(--color-ink-3); font-size: 0.49rem; }
 .todo-quadrant-card.done strong { color: var(--color-ink-3); text-decoration: line-through; }
 .todo-large-quadrant-empty { padding: 18px; color: var(--color-ink-3); font-size: 0.58rem; text-align: center; }
+.todo-quadrant-add-row {
+  min-height: 27px;
+  flex: 0 0 auto;
+  margin-top: 6px;
+  padding: 0 8px;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-ink-3);
+  cursor: pointer;
+  font: 560 0.58rem var(--font-family);
+  text-align: left;
+}
+.todo-quadrant-add-row:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-hover);
+}
+.todo-quadrant-add-form {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 5px;
+  margin-top: 6px;
+}
+.todo-quadrant-add-form input {
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  outline: none;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: 0.68rem var(--font-family);
+}
+.todo-quadrant-add-form input:focus {
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring);
+}
+.todo-quadrant-add-form button {
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--color-primary);
+  color: #07372e;
+  cursor: pointer;
+  font: 650 0.62rem var(--font-family);
+}
+.todo-quadrant-add-form button.quiet {
+  width: 30px;
+  padding: 0;
+  background: var(--ios-fill);
+  color: var(--color-ink-3);
+}
 
 .todo-detail-pane {
   overflow: hidden;
@@ -3819,11 +4069,36 @@ html.dark .todo-page {
     border-radius: 14px;
   }
   .todo-large-quadrant h3 { font-size: 0.95rem; }
+  .todo-quadrant-add-trigger {
+    width: 40px;
+    height: 40px;
+    font-size: 1.15rem;
+  }
   .todo-quadrant-card {
     min-height: 44px;
     padding: 10px;
   }
+  .todo-quadrant-card-status {
+    width: 28px;
+    height: 28px;
+    margin-top: 0;
+    flex-basis: 28px;
+    font-size: 0.78rem;
+  }
   .todo-quadrant-card strong { font-size: 0.9rem; }
+  .todo-quadrant-add-row {
+    min-height: 44px;
+    font-size: 0.82rem;
+  }
+  .todo-quadrant-add-form input,
+  .todo-quadrant-add-form button {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .todo-quadrant-add-form button.quiet {
+    width: auto;
+    min-width: 44px;
+  }
   .todo-quick-editor {
     width: min(240px, calc(100vw - 20px));
   }
